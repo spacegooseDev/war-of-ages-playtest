@@ -19,7 +19,9 @@
 
   D.ages = {
     viking: { name: 'The Viking Age', short: 'Vikings', years: '793 to 1066',
-      blurb: 'Raiders, traders and settlers of the northern seas. The first Age to wake on the continent.' },
+      blurb: 'Raiders, traders and settlers of the northern seas. The first Age to wake on the continent.',
+      /* Each Age gives its heroes a passive of its own (from the design). Which passive, and its number, are stand-ins. */
+      passive: { id: 'raid', name: 'Raider\'s Fury', desc: 'Every Viking hero has this. When one of them defeats an enemy, that hero\'s next turn comes 25% sooner.', tm: 0.25 } },
     second: { name: 'The next Age', short: '???', years: 'not yet written', locked: true,
       blurb: 'Another stretch of history is stirring. It opens in a later build.' }
   };
@@ -138,9 +140,73 @@
         S('hrafn1', 'Lordly Stroke', 'strike', 0, 'melee', 'enemy', 'Strikes one enemy.', [{ k: 'dmg', m: 1.1 }]),
         S('hrafn2', 'Raven Banner', 'rally', 4, 'support', 'allies', 'Raises every ally\'s Attack and Defense for 2 turns.', [{ k: 'buff', id: 'atkUp', turns: 2, to: 'allies' }, { k: 'buff', id: 'defUp', turns: 2, to: 'allies' }]),
         S('hrafn3', 'Jarl\'s Judgment', 'execute', 5, 'melee', 'enemy', 'A mighty blow that cuts through 30% of the enemy\'s Defense. If it falls, every ally is healed a little.', [{ k: 'dmg', m: 2.9, pierce: 0.3 }, { k: 'onKill', fx: [{ k: 'heal', pct: 0.1, to: 'allies' }] }])
+      ] },
+    /* Seven more heroes, added in 0.4.0 so there is more to summon. Stand-ins like the first ten. */
+    astrid: { id: 'astrid', name: 'Astrid', title: 'Spear-Maiden', age: 'viking', role: 'attack', rarity: 'rare',
+      base: { hp: 880, atk: 106, def: 50, spd: 105, crit: 10 },
+      lore: 'She learned the spear keeping wolves off her father\'s sheep. Raiders turned out to be slower.',
+      passive: { id: 'keenEye', name: 'Steady Hand', desc: 'Astrid has +10% critical chance.', crit: 10 },
+      skills: [
+        S('astrid1', 'Long Reach', 'pierce', 0, 'melee', 'enemy', 'Strikes one enemy. 30% chance to lower its Defense for 2 turns.', [{ k: 'dmg', m: 1.0 }, { k: 'debuff', id: 'defDown', turns: 2, chance: 0.3 }]),
+        S('astrid2', 'Skewer', 'execute', 3, 'melee', 'enemy', 'A thrust that cuts through 30% of the enemy\'s Defense.', [{ k: 'dmg', m: 1.6, pierce: 0.3 }]),
+        S('astrid3', 'Hedge of Spears', 'guard', 5, 'support', 'allies', 'Raises every ally\'s Defense for 2 turns.', [{ k: 'buff', id: 'defUp', turns: 2, to: 'allies' }])
+      ] },
+    bjorn: { id: 'bjorn', name: 'Bjorn', title: 'Axeman', age: 'viking', role: 'attack', rarity: 'rare',
+      base: { hp: 960, atk: 108, def: 48, spd: 97, crit: 10 },
+      lore: 'A woodcutter who found that men fall faster than oaks.',
+      passive: { id: 'rage', name: 'Stubborn', desc: 'Bjorn deals 3% more damage for every 10% of health he is missing.', per: 0.03 },
+      skills: [
+        S('bjorn1', 'Hew', 'strike', 0, 'melee', 'enemy', 'Strikes one enemy.', [{ k: 'dmg', m: 1.05 }]),
+        S('bjorn2', 'Great Cleave', 'cleave', 3, 'melee', 'enemy', 'A wide swing: full force on one enemy and half force on the others.', [{ k: 'dmg', m: 1.2 }, { k: 'dmg', m: 0.55, to: 'others' }]),
+        S('bjorn3', 'Fell the Oak', 'hammer', 4, 'melee', 'enemy', 'A heavy blow. 50% chance to Stun the enemy for 1 turn.', [{ k: 'dmg', m: 1.55 }, { k: 'debuff', id: 'stun', turns: 1, chance: 0.5 }])
+      ] },
+    gudrun: { id: 'gudrun', name: 'Gudrun', title: 'Wise-Woman', age: 'viking', role: 'support', rarity: 'rare',
+      base: { hp: 1040, atk: 80, def: 64, spd: 102, crit: 8 },
+      lore: 'Every village has one. Nobody crosses her, and everybody comes to her when the fever does.',
+      passive: { id: 'bulwark', name: 'Thick Furs', desc: 'Gudrun takes 10% less damage.', reduce: 0.1 },
+      skills: [
+        S('gudrun1', 'Rap of the Staff', 'bash', 0, 'melee', 'enemy', 'Strikes one enemy. 30% chance to lower its Attack for 2 turns.', [{ k: 'dmg', m: 0.85 }, { k: 'debuff', id: 'atkDown', turns: 2, chance: 0.3 }]),
+        S('gudrun2', 'Warding Charm', 'rune', 4, 'support', 'allies', 'Gives every ally a Shield worth 9% of Gudrun\'s max health for 2 turns.', [{ k: 'buff', id: 'shield', turns: 2, to: 'allies', pctHp: 0.09 }]),
+        S('gudrun3', 'Bitter Brew', 'cleanse', 4, 'support', 'allies', 'Removes one harm from every ally and gives them Mending for 2 turns.', [{ k: 'cleanse', to: 'allies', n: 1 }, { k: 'buff', id: 'regen', turns: 2, to: 'allies' }])
+      ] },
+    leif: { id: 'leif', name: 'Leif', title: 'Skirmisher', age: 'viking', role: 'attack', rarity: 'rare',
+      base: { hp: 840, atk: 104, def: 46, spd: 109, crit: 12 },
+      lore: 'Too light for the shield wall, so he runs ahead of it and makes the other side angry.',
+      passive: { id: 'keenEye', name: 'Sharp-Eyed', desc: 'Leif has +12% critical chance.', crit: 12 },
+      skills: [
+        S('leif1', 'Quick Throw', 'throw_axe', 0, 'ranged', 'enemy', 'Throws an axe at one enemy.', [{ k: 'dmg', m: 0.95 }]),
+        S('leif2', 'Hamstring', 'trap', 3, 'ranged', 'enemy', 'Hits one enemy and lowers its Speed for 2 turns (80% chance).', [{ k: 'dmg', m: 1.25 }, { k: 'debuff', id: 'spdDown', turns: 2, chance: 0.8 }]),
+        S('leif3', 'Run Them Ragged', 'volley', 4, 'ranged', 'all', 'Throws axes at every enemy and pushes back their next turns.', [{ k: 'dmg', m: 0.6 }, { k: 'tm', v: -0.15, to: 'all' }])
+      ] },
+    thyra: { id: 'thyra', name: 'Thyra', title: 'Sword-Dancer', age: 'viking', role: 'attack', rarity: 'epic',
+      base: { hp: 940, atk: 114, def: 50, spd: 108, crit: 14 },
+      lore: 'She fights the way others dance at midsummer, and she has never had to pay for her own ale.',
+      passive: { id: 'bloodScent', name: 'Red Blade', desc: 'Thyra deals 20% more damage to Bleeding enemies.', bonus: 0.2 },
+      skills: [
+        S('thyra1', 'Twin Cuts', 'cleave', 0, 'melee', 'enemy', 'Two quick cuts on one enemy. 45% chance to cause Bleeding for 2 turns.', [{ k: 'dmg', m: 0.58, hits: 2 }, { k: 'debuff', id: 'bleed', turns: 2, chance: 0.45 }]),
+        S('thyra2', 'Whirl', 'storm', 3, 'melee', 'all', 'Strikes every enemy. 50% chance to cause Bleeding for 2 turns.', [{ k: 'dmg', m: 0.8 }, { k: 'debuff', id: 'bleed', turns: 2, chance: 0.5 }]),
+        S('thyra3', 'Last Step', 'execute', 4, 'melee', 'enemy', 'A killing blow: 40% more damage to enemies below half health. If it falls, Thyra acts again sooner.', [{ k: 'dmg', m: 2.0, low: 0.4 }, { k: 'onKill', fx: [{ k: 'tm', v: 0.5, to: 'self' }] }])
+      ] },
+    njal: { id: 'njal', name: 'Old Njal', title: 'Lawspeaker', age: 'viking', role: 'support', rarity: 'epic',
+      base: { hp: 1000, atk: 86, def: 60, spd: 106, crit: 8 },
+      lore: 'He knows the whole law by heart, and exactly which part of it you have just broken.',
+      passive: { id: 'verse', name: 'Long Memory', desc: 'Helpful effects Old Njal gives last 1 turn longer.' },
+      skills: [
+        S('njal1', 'Rebuke', 'curse', 0, 'magic', 'enemy', 'Strikes one enemy. 40% chance to lower its Attack for 2 turns.', [{ k: 'dmg', m: 0.9 }, { k: 'debuff', id: 'atkDown', turns: 2, chance: 0.4 }]),
+        S('njal2', 'Outlawed', 'mark', 3, 'magic', 'enemy', 'Marks one enemy for 2 turns, so it takes 25% more damage, and lowers its Defense.', [{ k: 'dmg', m: 1.0 }, { k: 'debuff', id: 'mark', turns: 2, chance: 1 }, { k: 'debuff', id: 'defDown', turns: 2, chance: 0.8 }]),
+        S('njal3', 'Call the Thing', 'rally', 5, 'support', 'allies', 'Raises every ally\'s Attack and Speed for 2 turns.', [{ k: 'buff', id: 'atkUp', turns: 2, to: 'allies' }, { k: 'buff', id: 'spdUp', turns: 2, to: 'allies' }])
+      ] },
+    svanhild: { id: 'svanhild', name: 'Svanhild', title: 'Storm-Caller', age: 'viking', role: 'attack', rarity: 'legendary',
+      base: { hp: 980, atk: 110, def: 56, spd: 105, crit: 12 },
+      lore: 'Ships that carry her never want for wind. Ships that cross her never reach the shore.',
+      passive: { id: 'bulwark', name: 'Sea-Blessed', desc: 'Svanhild takes 12% less damage.', reduce: 0.12 },
+      skills: [
+        S('svanhild1', 'Gale', 'storm', 0, 'magic', 'enemy', 'Strikes one enemy. 35% chance to lower its Speed for 2 turns.', [{ k: 'dmg', m: 1.05 }, { k: 'debuff', id: 'spdDown', turns: 2, chance: 0.35 }]),
+        S('svanhild2', 'Riptide', 'curse', 3, 'magic', 'all', 'Strikes every enemy and pushes back their next turns.', [{ k: 'dmg', m: 0.8 }, { k: 'tm', v: -0.12, to: 'all' }]),
+        S('svanhild3', 'Maelstrom', 'storm', 5, 'magic', 'all', 'A great storm on every enemy. 25% chance to Stun each for 1 turn.', [{ k: 'dmg', m: 1.2 }, { k: 'debuff', id: 'stun', turns: 1, chance: 0.25 }])
       ] }
   };
-  D.heroOrder = ['ketil', 'ylva', 'torvald', 'eira', 'sigrid', 'hallvard', 'brand', 'ulf', 'runa', 'hrafn'];
+  D.heroOrder = ['ketil', 'ylva', 'torvald', 'eira', 'sigrid', 'hallvard', 'brand', 'ulf', 'runa', 'hrafn', 'astrid', 'bjorn', 'gudrun', 'leif', 'thyra', 'njal', 'svanhild'];
   /* The starter team: 1 Legendary, 1 Epic and 2 Rares (from the design). Which heroes fill it is a stand-in. */
   D.starters = ['hrafn', 'ulf', 'torvald', 'eira'];
   D.heroRarities = ['rare', 'epic', 'legendary'];

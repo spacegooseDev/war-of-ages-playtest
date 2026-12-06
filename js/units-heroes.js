@@ -1,6 +1,7 @@
 /* =============================================================================
- * War of Ages - the seven remaining heroes (ketil, eira, hallvard, brand, ulf,
- * runa, hrafn), drawn with WOA.Units from art-units.js. Load after art-units.js.
+ * War of Ages - fourteen heroes: ketil, eira, hallvard, brand, ulf, runa and
+ * hrafn, then the seven added in 0.4.0 (astrid, bjorn, gudrun, leif, thyra,
+ * njal, svanhild). Drawn with WOA.Units from art-units.js. Load after it.
  * Extra kit registered here is prefixed "hero_".
  * ========================================================================== */
 (function () {
@@ -190,5 +191,91 @@ U.define('hrafn', {
   weapon: { type: 'sword', metal: '#b0b8be' },
   attack: 'chop', attackKind: 'melee', projectile: null,
   extras: ['horn', 'pouch'], fx: { breath: 0.4 }, seed: 11777
+});
+
+/* ---- the seven heroes added in 0.4.0, put together from the kit above */
+U.define('astrid', {
+  name: 'Astrid', build: 'slim', sex: 'f', heightScale: 0.97, accent: '#5aa0e6',
+  skin: '#c09a80', hair: { style: 'braid', color: '#c9a25a' }, beard: { style: 'none', color: '#c9a25a' },
+  head: { type: 'browband', color: '#7a3b2a', metal: '#9a8a5a' },
+  torso: { type: 'leather', tunic: '#3f5a66', length: 'thigh', belt: '#3a2618' },
+  legs: { trousers: '#4a4638', wraps: '#8a7a5a', shoes: '#33241a' },
+  shield: { shape: 'round', size: 0.74, pattern: 'halves', colors: ['#2f5d7a', '#d8d2bc'], rim: 'leather' },
+  weapon: { type: 'spear', metal: '#9aa2a8', wood: '#6e5034' },
+  attack: 'thrust', attackKind: 'melee', projectile: null,
+  extras: ['pouch'], fx: { breath: 0.4 }, seed: 20311
+});
+U.define('bjorn', {
+  name: 'Bjorn', build: 'broad', sex: 'm', heightScale: 1.05, accent: '#d98a4a',
+  skin: '#b88a6c', hair: { style: 'short', color: '#7a4a26' }, beard: { style: 'full', color: '#8a5228' },
+  head: { type: 'none' },
+  torso: { type: 'tunic', tunic: '#6e3b28', length: 'thigh', belt: '#2e2016' },
+  legs: { trousers: '#4d4436', wraps: '#6e5a40', shoes: '#30221a' },
+  mantle: { type: 'collar', color: '#5a4a3a' },
+  shield: { shape: 'none' },
+  weapon: { type: 'daneaxe', metal: '#8d959b', wood: '#5e4630' },
+  attack: 'chop', attackKind: 'melee', projectile: null,
+  extras: ['seax'], fx: { breath: 0.5 }, seed: 20477
+});
+U.define('gudrun', {
+  name: 'Gudrun', build: 'average', sex: 'f', heightScale: 0.94, accent: '#9ad27a',
+  skin: '#b89880', hair: { style: 'long', color: '#b8b4ac' }, beard: { style: 'none', color: '#b8b4ac' },
+  head: { type: 'hood', color: '#4a4034' },
+  torso: { type: 'robe', tunic: '#5a5444', length: 'ankle', belt: '#3a2a1c' },
+  legs: { trousers: '#3e3a30', wraps: null, shoes: '#2e221a' },
+  cloak: { color: '#3e372c', length: 'knee', pin: true },
+  mantle: { type: 'collar', color: '#8a8478' },
+  shield: { shape: 'none' },
+  weapon: { type: 'staff', metal: '#8a8f94', wood: '#6a5238' },
+  attack: 'thrust', attackKind: 'melee', projectile: null,
+  extras: ['hero_herbs', 'satchel'], fx: { breath: 0.4 }, seed: 20593
+});
+U.define('leif', {
+  name: 'Leif', build: 'slim', sex: 'm', heightScale: 0.99, accent: '#5fb0d8',
+  skin: '#b48a70', hair: { style: 'topknot', color: '#3a2c22' }, beard: { style: 'stubble', color: '#3a2c22' },
+  head: { type: 'none' },
+  torso: { type: 'leather', tunic: '#4f5a3e', length: 'thigh', belt: '#33241a' },
+  legs: { trousers: '#474234', wraps: '#70664a', shoes: '#2e2018' },
+  shield: { shape: 'none' },
+  weapon: { type: 'axes', metal: '#939ba1', wood: '#6a4e34' },
+  attack: 'throw', attackKind: 'ranged', projectile: 'axe',
+  extras: ['hero_handaxe', 'pouch'], fx: { breath: 0.4 }, seed: 20719
+});
+U.define('thyra', {
+  name: 'Thyra', build: 'slim', sex: 'f', heightScale: 1.0, accent: '#b684ea',
+  skin: '#c49c84', hair: { style: 'long', color: '#8a2e1e' }, beard: { style: 'none', color: '#8a2e1e' },
+  head: { type: 'browband', color: '#2a2230', metal: '#c0a060' },
+  torso: { type: 'mail-short', tunic: '#4a2a4e', length: 'thigh', mail: '#9aa2a8', belt: '#2a1a14' },
+  legs: { trousers: '#35303a', wraps: '#4a2a4e', shoes: '#261a16' },
+  cloak: { color: '#3a2240', length: 'short', pin: true },
+  shield: { shape: 'none' },
+  weapon: { type: 'sword', metal: '#b6bec4' },
+  attack: 'chop', attackKind: 'melee', projectile: null,
+  extras: ['seax'], fx: { breath: 0.4 }, seed: 20887
+});
+U.define('njal', {
+  name: 'Old Njal', build: 'average', sex: 'm', heightScale: 0.98, accent: '#c69cf0',
+  skin: '#b49480', hair: { style: 'long', color: '#d2cec6' }, beard: { style: 'long', color: '#d8d4cc' },
+  head: { type: 'cap', color: '#3a3044', metal: '#3a3044' },
+  torso: { type: 'robe', tunic: '#3c3a52', length: 'ankle', belt: '#7a6030' },
+  legs: { trousers: '#2e2c3a', wraps: null, shoes: '#241c18' },
+  cloak: { color: '#2e2a40', length: 'calf', pin: true },
+  shield: { shape: 'none' },
+  weapon: { type: 'staff', metal: '#a0905a', wood: '#4e3c2a' },
+  attack: 'cast', attackKind: 'magic', projectile: 'bolt',
+  extras: ['satchel'], fx: { breath: 0.4 }, seed: 21013
+});
+U.define('svanhild', {
+  name: 'Svanhild', build: 'average', sex: 'f', heightScale: 1.04, accent: '#f0c860',
+  skin: '#c8a48c', hair: { style: 'long', color: '#e2d8b8' }, beard: { style: 'none', color: '#e2d8b8' },
+  head: { type: 'browband', color: '#1e3440', metal: '#d4b45a' },
+  torso: { type: 'robe', tunic: '#1f4a5a', length: 'ankle', belt: '#c8a84e' },
+  legs: { trousers: '#1c2e38', wraps: null, shoes: '#1a2026' },
+  cloak: { color: '#16323e', length: 'calf', pin: true },
+  mantle: { type: 'collar', color: '#d8d4c8' },
+  shield: { shape: 'none' },
+  weapon: { type: 'staff', metal: '#d4b45a', wood: '#3a3028' },
+  attack: 'cast', attackKind: 'magic', projectile: 'bolt',
+  extras: ['horn'], fx: { breath: 0.5 }, seed: 21169
 });
 })();

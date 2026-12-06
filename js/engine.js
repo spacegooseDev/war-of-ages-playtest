@@ -41,7 +41,7 @@
   C.power = function (st) { return Math.round(st.hp * 0.09 + st.atk * 1.0 + st.def * 0.9 + st.spd * 1.6 + st.crit * 2.5); };
   C.heroSpec = function (heroId, level, items, rank) {
     var h = D.heroes[heroId];
-    return { id: heroId, name: h.name, side: 'hero', level: level, stats: C.heroStats(heroId, level, items, rank), skills: h.skills, passive: h.passive, boss: false };
+    return { id: heroId, name: h.name, side: 'hero', level: level, stats: C.heroStats(heroId, level, items, rank), skills: h.skills, passive: h.passive, age: h.age || null, boss: false };
   };
   C.enemySpec = function (id, lvl, tune) {
     var e = D.enemies[id], g = D.growth(lvl), th = tune ? tune[0] : 1, ta = tune ? tune[1] : 1;
@@ -61,7 +61,7 @@
     function mk(spec, slot) {
       return { uid: uid++, id: spec.id, name: spec.name, side: spec.side, level: spec.level, boss: !!spec.boss, slot: slot,
         max: spec.stats.hp, hp: spec.stats.hp, atk: spec.stats.atk, def: spec.stats.def, spd: spec.stats.spd, crit: spec.stats.crit,
-        skills: spec.skills, cds: spec.skills.map(function () { return 0; }), passive: spec.passive || null,
+        skills: spec.skills, cds: spec.skills.map(function () { return 0; }), passive: spec.passive || null, age: spec.age || null,
         enrage: spec.enrage || null, enraged: false, fx: [], tm: 0, alive: true };
     }
     b.heroes = cfg.heroes.map(function (s, i) { return mk(s, i); });
@@ -118,7 +118,12 @@
       t.hp = Math.max(0, t.hp - dmg);
       ev.push({ t: 'dmg', uid: t.uid, src: u.uid, amount: dmg, absorbed: absorbed, crit: crit, hp: t.hp });
       if (f.steal && dmg > 0 && u.alive) heal(u, u, dmg * f.steal);
-      if (t.hp <= 0) { kill(t); if (ctx && t === ctx.primary) ctx.killed = true; }
+      if (t.hp <= 0) {
+        kill(t); if (ctx && t === ctx.primary) ctx.killed = true;
+        /* The Age passive: a Viking who defeats an enemy takes their next turn sooner. */
+        var ap = u.alive && u.age && D.ages[u.age] ? D.ages[u.age].passive : null;
+        if (ap && ap.id === 'raid' && !(ctx && ctx.raid)) { if (ctx) ctx.raid = true; u.tm = Math.min(1, u.tm + ap.tm); ev.push({ t: 'tm', uid: u.uid, v: ap.tm, age: u.age }); }
+      }
       else checkEnrage(t);
     }
     function heal(u, t, amount) {

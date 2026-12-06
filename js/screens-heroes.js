@@ -10,6 +10,16 @@
         h('div.row.between', null, h('b', { text: sk.name }), h('span.tiny.dim', { text: passive ? 'Always on' : sk.cd ? 'Ready every ' + sk.cd + ' turns' : 'Basic attack' })),
         h('div.small.dim', { text: sk.desc })));
   }
+  /* The passive that every hero of an Age shares. */
+  function ageRow(d) {
+    var a = D.ages[d.age], ap = a && a.passive;
+    if (!ap) return null;
+    return h('div.skill-row', null,
+      h('div.sk-ic.passive', null, UI.icon('rally', 34)),
+      h('div.grow', null,
+        h('div.row.between', null, h('b', { text: ap.name }), h('span.tiny.dim', { text: a.short + ' passive' })),
+        h('div.small.dim', { text: ap.desc })));
+  }
   function statRows(st, base) {
     var rows = [['hp', st.hp], ['atk', st.atk], ['def', st.def], ['spd', st.spd], ['crit', st.crit + '%']];
     return rows.map(function (r) {
@@ -32,7 +42,7 @@
           statRows(st))),
       h('p.small.dim', { style: 'margin:8px 0', text: d.lore }),
       own ? null : h('p.tiny.gold', { style: 'margin:0 0 8px', text: 'Not yet with you. ' + D.rarity[d.rarity].name + ' heroes come from summoning.' }),
-      d.skills.map(function (sk) { return skillRow(sk); }), skillRow(d.passive, true) ], actions: acts });
+      d.skills.map(function (sk) { return skillRow(sk); }), skillRow(d.passive, true), ageRow(d) ], actions: acts });
     return m;
   };
 
@@ -130,7 +140,7 @@
     right.appendChild(h('div.panel', null, h('div.tiny.caps.gold', { text: 'Stats' }), statRows(st, base)));
     cols.appendChild(right);
     p.appendChild(cols);
-    p.appendChild(h('div.panel', { style: 'margin-top:8px' }, h('div.tiny.caps.gold', { text: 'Skills' }), d.skills.map(function (sk) { return skillRow(sk); }), skillRow(d.passive, true),
+    p.appendChild(h('div.panel', { style: 'margin-top:8px' }, h('div.tiny.caps.gold', { text: 'Skills' }), d.skills.map(function (sk) { return skillRow(sk); }), skillRow(d.passive, true), ageRow(d),
       h('p.small.dim', { style: 'margin:10px 0 0;font-style:italic', text: d.lore })));
   } });
 
