@@ -17,6 +17,25 @@
     UI.bgPause(false); UI.music('camp');
   }
 
+  /* A soft light behind each fighter in the two dark scenes, so dark figures stand off dark scenery. */
+  var GLOW = { sea: '150,205,215', hall: '255,170,95' };
+  function drawGlow(ctx, f, v, rgb) {
+    var H = f.unitH * v.scale * v.info.heightScale, cx = v.x, cy = v.y - H * 0.5, a = (v.alpha == null ? 1 : v.alpha);
+    if (v.enterAt >= 0 || a <= 0.05) return;
+    ctx.save();
+    ctx.translate(cx, cy); ctx.scale(0.62, 1);
+    var g = ctx.createRadialGradient(0, 0, 0, 0, 0, H * 0.72);
+    g.addColorStop(0, 'rgba(' + rgb + ',' + (0.20 * a) + ')'); g.addColorStop(0.55, 'rgba(' + rgb + ',' + (0.09 * a) + ')'); g.addColorStop(1, 'rgba(' + rgb + ',0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, H * 0.72, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    ctx.save();
+    ctx.translate(v.x, v.y); ctx.scale(1, 0.26);
+    var g2 = ctx.createRadialGradient(0, 0, 0, 0, 0, H * 0.5);
+    g2.addColorStop(0, 'rgba(' + rgb + ',' + (0.16 * a) + ')'); g2.addColorStop(1, 'rgba(' + rgb + ',0)');
+    ctx.fillStyle = g2; ctx.beginPath(); ctx.arc(0, 0, H * 0.5, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
   /* ---------- time ---------- */
   function wait(f, sec) { return new Promise(function (res) { f.timers.push({ at: f.clock + sec, n: f.seq++, fn: res }); }); }
   function after(f, sec, fn) { f.timers.push({ at: f.clock + sec, n: f.seq++, fn: fn }); }
@@ -474,6 +493,8 @@
     try { if (W.Scenes) { W.Scenes.draw(ctx, f.stage.scene, w, hh, time); drawn = true; } } catch (e) {}
     if (!drawn) { var g = ctx.createLinearGradient(0, 0, 0, hh); g.addColorStop(0, '#1b2733'); g.addColorStop(0.62, '#33414f'); g.addColorStop(0.63, '#2a2f33'); g.addColorStop(1, '#15181b'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, hh); }
     list.sort(function (a, b) { return (a.y + a.z * 1000) - (b.y + b.z * 1000); });
+    var gl = GLOW[f.stage.scene];
+    if (gl) list.forEach(function (v) { if (!v.gone && v.alive) drawGlow(ctx, f, v, gl); });
     list.forEach(function (v) { if (!v.gone) drawUnit(ctx, f, v, time); });
     f.shots = f.shots.filter(function (s) { return drawShot(ctx, f, s); });
     f.bursts = f.bursts.filter(function (b) { return drawBurst(ctx, f, b); });
