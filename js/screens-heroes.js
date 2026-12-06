@@ -19,18 +19,19 @@
     });
   }
 
-  /* A pop-up that describes any hero (used on the Recruit screen for heroes you do not have yet). */
+  /* A pop-up that describes any hero (used for heroes you do not have yet). */
   UI.heroInfo = function (id) {
     var d = D.heroes[id], own = S.owned(id), lvl = own ? S.level(id) : Math.max(1, Math.floor(S.bestLevel() / 2)), st = own ? S.stats(id) : C.heroStats(id, lvl, []);
-    var info = S.recruitInfo(id), acts = [];
+    var acts = [];
     if (own) acts.push(UI.btn('Open hero', 'gold', function () { m.close(); UI.go('hero', { id: id }); }));
-    else if (d.recruit) acts.push(UI.btn(info.locked ? 'Locked' : 'Recruit', info.ok ? 'gold' : 'dark', function () { m.close(); UI.recruitNow(id); }, { cost: { icon: 'horn', n: d.recruit.cost }, off: !info.ok, why: info.why }));
+    else acts.push(UI.btn('Summon', 'gold', function () { m.close(); UI.go('summon'); }, { icon: 'summon' }));
     var m = UI.modal({ wide: true, cls: 'heroinfo', body: [
       h('div.hi-top', null, h('div.hi-art.' + d.rarity, null, UI.figure(id, 150, 190)),
         h('div.grow', null, h('h2', { style: 'text-align:left', text: d.name }),
           h('div.row.wrap', { style: 'gap:4px;margin:4px 0 8px' }, UI.rarityTag(d.rarity), UI.tag(d.title), UI.tag(UI.roleName(d.role)), UI.tag('Lv ' + lvl)),
           statRows(st))),
       h('p.small.dim', { style: 'margin:8px 0', text: d.lore }),
+      own ? null : h('p.tiny.gold', { style: 'margin:0 0 8px', text: 'Not yet with you. ' + D.rarity[d.rarity].name + ' heroes come from summoning.' }),
       d.skills.map(function (sk) { return skillRow(sk); }), skillRow(d.passive, true) ], actions: acts });
     return m;
   };
@@ -41,9 +42,9 @@
     p.appendChild(UI.titleBar('Heroes  ' + owned.length + ' / ' + D.heroOrder.length, h('span.chip', null, UI.icon('sword_crossed', 18), 'Team ' + W.fmt(S.teamPower()))));
     var grid = h('div.grid.heroes');
     owned.forEach(function (id) {
-      var c = UI.heroCard(id, { level: S.level(id), sub: W.fmt(S.power(id)) + ' power', onclick: function () { UI.go('hero', { id: id }); } });
+      var c = UI.heroCard(id, { level: S.level(id), rank: S.rank(id), sub: W.fmt(S.power(id)) + ' power', onclick: function () { UI.go('hero', { id: id }); } });
       if (S.d.team.indexOf(id) >= 0) c.appendChild(h('div.inteam', { text: 'Team' }));
-      if (S.trainInfo(id).ok) c.appendChild(h('i.dot'));
+      if (S.trainInfo(id).ok || S.spare(id)) c.appendChild(h('i.dot'));
       grid.appendChild(c);
     });
     p.appendChild(grid);
@@ -51,8 +52,7 @@
       p.appendChild(UI.titleBar('Not yet with you'));
       var g2 = h('div.grid.heroes');
       rest.forEach(function (id) {
-        var info = S.recruitInfo(id);
-        g2.appendChild(UI.heroCard(id, { locked: true, sub: info.ok ? 'Ready to recruit' : D.heroes[id].recruit.cost + ' War Horns', mark: info.locked ? 'lock' : null, onclick: function () { UI.heroInfo(id); } }));
+        g2.appendChild(UI.heroCard(id, { locked: true, sub: D.rarity[D.heroes[id].rarity].name + ' · summon', onclick: function () { UI.heroInfo(id); } }));
       });
       p.appendChild(g2);
     }
@@ -77,10 +77,21 @@
         it.on && it.on !== heroId ? h('div.tiny.dim', { text: 'Worn by ' + D.heroes[it.on].name }) : null),
       cur ? h('span.tag' + (better > 0 ? '.good-tag' : ''), { text: better > 0.05 ? 'Better' : better < -0.05 ? 'Weaker' : 'Same' }) : null);
   }
+  /* Rank: a duplicate from summoning ranks the hero up, or breaks down into Remnants. */
+  function rankBox(id) {
+    var d = D.heroes[id], c = D.summon, rank = S.rank(id), sp = S.spare(id), ri = S.rankInfo(id), pips = h('div.rank-pips');
+    for (var i = 1; i <= c.rankMax; i++) pips.appendChild(h('i' + (i <= rank ? '.on' : '')));
+    return h('div.rank-box', null,
+      h('div.row.between', null, h('b', { text: 'Rank ' + rank + ' of ' + c.rankMax }), pips),
+      h('div.tiny.dim', { style: 'margin:3px 0 7px', text: 'Each rank adds ' + Math.round(c.rankBonus * 100) + '% Health, Attack and Defense. ' + (sp ? 'You hold ' + sp + (sp === 1 ? ' spare copy' : ' spare copies') + ' of ' + d.name + '.' : 'A duplicate from summoning ranks ' + d.name + ' up.') }),
+      sp ? h('div.row.wrap', null,
+        UI.btn('Rank up', ri.ok ? 'gold sm' : 'dark sm', function () { if (S.rankUp(id)) { UI.sfx('level_up'); UI.toast(d.name + ' is now rank ' + S.rank(id) + '.'); UI.refresh(); } }, { icon: 'upgrade', off: !ri.ok, why: ri.why }),
+        UI.btn('Break down: +' + c.remnants[d.rarity] + ' Remnants', 'dark sm', function () { var n = S.breakDown(id); if (n) { UI.sfx('sell'); UI.toast('+' + n + ' Remnants.'); UI.refresh(); } }, { icon: 'remnant' })) : null);
+  }
   UI.screen('hero', { nav: 'heroes', render: function (p, prm) {
     var id = prm.id, d = D.heroes[id];
     if (!d || !S.owned(id)) { UI.go('heroes'); return; }
-    var lvl = S.level(id), st = S.stats(id), base = C.heroStats(id, lvl, []), gear = S.itemsOf(id), tr = S.trainInfo(id), inTeam = S.d.team.indexOf(id) >= 0;
+    var lvl = S.level(id), st = S.stats(id), base = C.heroStats(id, lvl, [], S.rank(id)), gear = S.itemsOf(id), tr = S.trainInfo(id), inTeam = S.d.team.indexOf(id) >= 0;
     var owned = S.ownedIds(), idx = owned.indexOf(id);
     function step(n) { return function () { UI.go('hero', { id: owned[(idx + n + owned.length) % owned.length] }); }; }
     p.appendChild(h('div.row.pre-head', null,
@@ -100,7 +111,8 @@
           if (inTeam) { if (t.length <= 1) { UI.toast('The team needs at least one hero.', true); return; } t.splice(t.indexOf(id), 1); }
           else { if (t.length >= 4) { UI.toast('The team is full. Take someone out first (Campaign, then pick a stage).', true); return; } t.push(id); }
           S.setTeam(t); UI.refresh(); }, { icon: inTeam ? 'check' : 'plus' })),
-      !tr.ok && tr.why && lvl < D.maxLevel ? h('div.tiny.dim', { style: 'margin-top:6px', text: tr.why }) : null);
+      !tr.ok && tr.why && lvl < D.maxLevel ? h('div.tiny.dim', { style: 'margin-top:6px', text: tr.why }) : null,
+      rankBox(id));
     cols.appendChild(left);
     var right = h('div.col');
     var gp = h('div.panel', null, h('div.row.between', null, h('div.tiny.caps.gold', { text: 'Gear' }),

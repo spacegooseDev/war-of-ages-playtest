@@ -207,12 +207,23 @@
       await wait(f, e.t === 'dmg' ? 0.3 : e.t === 'heal' ? 0.22 : e.t === 'death' ? 0.4 : e.t === 'skip' ? 0.55 : e.t === 'enrage' ? 0.5 : 0.02);
     }
   }
+  /* For play-testers: end the fight as a 3-star win, with the normal rewards. */
+  function testWin(f) {
+    if (f.ended || f.dead) return;
+    f.ended = true; f.paused = false; f.active = 0; f.pick = null;
+    UI.music('none'); UI.sfx('victory');
+    var result = { win: true, stars: 3, turns: 0 }, out = S.applyResult(f.stage, result, f.team);
+    f.root.classList.add('ended');
+    UI.results({ stage: f.stage, result: result, out: out, team: f.team, host: f.root, replay: function () { B.start(f.stage, f.team); } });
+  }
   async function playEnd(f, e) {
+    if (f.ended) return;
     f.active = 0; f.pick = null; setInfo(f, e.win ? 'Victory' : 'Defeat', '', null);
     UI.music('none');
     if (e.win) { views(f).forEach(function (v) { if (v.side === 'hero' && v.alive) setPose(f, v, 'victory'); }); UI.sfx('victory'); }
     else UI.sfx('defeat');
     await wait(f, 1.4 * f.speed);
+    if (f.ended || f.dead) return;
     f.ended = true;
     var result = f.b.result(), out = S.applyResult(f.stage, result, f.team);
     f.root.classList.add('ended');
@@ -343,6 +354,7 @@
     f.paused = true; UI.sfx('ui_open');
     var m = UI.modal({ title: 'Paused', onclose: function () { f.paused = false; }, body: h('p.small.dim', { style: 'text-align:center', text: 'Leaving now counts as nothing: no rewards and no penalty.' }), actions: [
       UI.btn('Leave the fight', 'red', function () { m.close(); var s = f.stage; stop(); UI.go('prefight', { ch: s.ch, st: s.st, hard: s.hard }); }),
+      UI.btn('Win now (testing)', 'dark', function () { m.close(); testWin(f); }),
       UI.btn('Keep fighting', 'gold', function () { m.close(); })] });
   }
 
@@ -354,7 +366,7 @@
     f.canvas = h('canvas.bt-canvas'); f.topEl = h('div.bt-top'); f.turnsEl = h('div.bt-turns'); f.bannerEl = h('div.bt-banner'); f.barEl = h('div.bt-bar');
     f.root = h('div.bt', null, h('div.bt-stage', null, f.canvas, f.topEl, f.turnsEl, f.bannerEl), f.barEl);
     page.appendChild(f.root);
-    var specs = team.map(function (id) { var g = S.itemsOf(id); return C.heroSpec(id, S.level(id), D.slotOrder.map(function (s) { return g[s]; })); });
+    var specs = team.map(function (id) { var g = S.itemsOf(id); return C.heroSpec(id, S.level(id), D.slotOrder.map(function (s) { return g[s]; }), S.rank(id)); });
     f.b = E.create({ heroes: specs, waves: C.stageWaves(stage), seed: ((Date.now() & 0xfffffff) ^ Math.floor(Math.random() * 1e9)) >>> 0 });
     f.b.heroes.forEach(function (u) { addView(f, u); });
     try { if (W.Units && W.Units.warm) W.Units.warm(team.concat(stage.waves.reduce(function (a, w) { return a.concat(w.map(function (u) { return u.id; })); }, [])), 120); } catch (e) {}

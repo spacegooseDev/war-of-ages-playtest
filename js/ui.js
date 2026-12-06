@@ -115,6 +115,7 @@
     var c = h('div.card.hero-card.' + rar + (o.locked ? '.locked' : '') + (o.sel ? '.sel' : ''), { onclick: o.onclick ? function () { UI.sfx('ui_tap'); o.onclick(id); } : null });
     c.appendChild(h('img.portrait', { src: UI.portraitUrl(id), alt: '', draggable: 'false' }));
     if (o.level) c.appendChild(h('div.lv', { text: 'Lv ' + o.level }));
+    if (o.rank) c.appendChild(h('div.rk', { text: 'Rank ' + o.rank }));
     if (isHero) c.appendChild(h('div.role', null, UI.icon(UI.roleIcon(d.role), 18)));
     else if (d.boss) c.appendChild(h('div.role', null, UI.icon(d.kind === 'bigboss' ? 'crown' : 'skull', 18)));
     var foot = h('div.foot', null, h('div.nm', { text: o.name || d.name }));
@@ -177,16 +178,16 @@
         h('div.row', { style: 'gap:6px' }, h('span.tiny.gold', { text: 'Lv ' + d.account.lvl }), UI.bar(S.accountProgress(), 'xp')))));
     t.appendChild(h('div.grow'));
     t.appendChild(UI.chip('silver', W.fmt(d.silver), function () { UI.toast('Silver: win fights and sell gear. It trains heroes and upgrades gear.'); }));
-    t.appendChild(UI.chip('horn', String(d.horns), function () { UI.sfx('ui_tap'); UI.go('recruit'); }));
+    t.appendChild(UI.chip('mat_base', String(d.mats.base), function () { UI.sfx('ui_tap'); UI.go('summon'); }));
     t.appendChild(h('button.btn.dark.iconbtn', { type: 'button', onclick: function () { UI.sfx('ui_open'); UI.go('settings'); } }, UI.icon('cog', 22)));
   };
-  var NAV = [['camp', 'home', 'Camp'], ['campaign', 'campaign', 'Campaign'], ['heroes', 'heroes', 'Heroes'], ['gear', 'chest', 'Gear'], ['recruit', 'recruit', 'Recruit']];
-  UI.canRecruit = function () { return D.heroOrder.some(function (id) { return S.recruitInfo(id).ok; }); };
+  var NAV = [['camp', 'home', 'Camp'], ['campaign', 'campaign', 'Campaign'], ['heroes', 'heroes', 'Heroes'], ['gear', 'chest', 'Gear'], ['summon', 'summon', 'Summon']];
   UI.nav = function (on) {
     var n = $('nav'); n.textContent = '';
     NAV.forEach(function (it) {
       var b = h('button.navbtn' + (it[0] === on ? '.on' : ''), { type: 'button', onclick: function () { if (UI.cur && UI.cur.name === it[0]) return; UI.sfx('tab'); UI.go(it[0]); } }, UI.icon(it[1], 28), h('span', { text: it[2] }));
-      if (it[0] === 'recruit' && UI.canRecruit()) b.appendChild(h('i.dot'));
+      if (it[0] === 'summon' && UI.canSummon && UI.canSummon()) b.appendChild(h('i.dot'));
+      if (it[0] === 'heroes' && S.spareTotal()) b.appendChild(h('i.dot'));
       if (it[0] === 'gear' && S.d.items.some(function (x) { return x.fresh && !x.on; })) b.appendChild(h('i.dot'));
       n.appendChild(b);
     });

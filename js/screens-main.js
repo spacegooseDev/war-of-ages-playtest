@@ -1,4 +1,5 @@
-/* War of Ages web tester: camp, campaign, getting ready for a fight, the results, recruiting, the profile and settings. */
+/* War of Ages web tester: camp, campaign, getting ready for a fight, the results, the profile and settings.
+   Summoning and the testing tools are in screens-summon.js. */
 (function () {
   'use strict';
   var W = window.WOA, D = W.D, S = W.State, C = W.Calc, UI = W.UI, h = UI.h;
@@ -11,6 +12,13 @@
       h('span', null, UI.icon('sword_crossed', 18), ' Team power ', h('b.' + cls, { text: W.fmt(mine) })),
       h('span.dim', { text: 'Suggested ' + W.fmt(want) }));
   }
+  /* One line for each summoning material in a reward: "+2 Base material". */
+  function matRows(pack, size, note) {
+    return D.matOrder.filter(function (k) { return pack && pack[k]; }).map(function (k) {
+      return h('div.rew', null, UI.icon(D.mats[k].icon, size), h('b', { text: '+' + pack[k] }), ' ' + D.mats[k].name + (note || ''));
+    });
+  }
+  UI.matRows = matRows;
   function bossOf(stage) { var t = D.chapters[stage.ch - 1].types; return stage.bigBoss ? t.E : stage.boss ? t.B : null; }
 
   /* ================= Camp ================= */
@@ -19,7 +27,7 @@
     return [
       ['Win your first fight', d.stats.wins > 0],
       ['Put gear on a hero', d.items.some(function (it) { return it.on; })],
-      ['Recruit a fifth hero with War Horns', S.ownedIds().length > 4],
+      ['Summon a hero', d.summon.count > 0],
       ['Upgrade a piece of gear to +5', d.items.some(function (it) { return it.lvl >= 5; })],
       ['Finish chapter 1', S.chapterCleared(1, false)],
       ['Beat a stage on Hard', Object.keys(d.stages).some(function (k) { return k.charAt(0) === 'h' && d.stages[k].clears > 0; })]
@@ -45,6 +53,7 @@
       st.forEach(function (s) { list.appendChild(h('div.step' + (s[1] ? '.done' : ''), null, UI.icon(s[1] ? 'check' : 'star_empty', 16), h('span', { text: s[0] }))); });
       p.appendChild(list);
     }
+    p.appendChild(h('div.camp-tools', null, UI.btn('Testing tools', 'dark sm', function () { UI.go('testing'); }, { icon: 'cog' })));
     p.appendChild(h('div.camp-note.tiny', { text: 'Test build ' + W.VERSION + '. Every name, number and picture is a stand-in.' }));
   } });
 
@@ -113,8 +122,9 @@
       h('div.rew', null, UI.icon('silver', 24), h('b', { text: W.fmt(stage.silver * (first ? 4 : 1)) }), ' Silver', first ? h('span.tag.legendary', { text: 'First win ×4' }) : null),
       h('div.rew', null, UI.icon('upgrade', 24), h('b', { text: W.fmt(xp) }), ' experience for each hero'),
       h('div.rew', null, UI.icon('chest', 24), 'One piece of tier ' + stage.tier + ' gear'),
-      first ? h('div.rew', null, UI.icon('horn', 24), h('b', { text: '+' + (stage.boss ? D.horns.firstClearBoss : D.horns.firstClear) }), ' War Horns, first win') : null,
-      ss.stars < 3 ? h('div.rew', null, UI.icon('star', 24), h('b', { text: '+' + D.horns.threeStars }), ' War Horn for 3 stars') : null,
+      first ? matRows(stage.boss ? D.rewards.firstClearBoss : D.rewards.firstClear, 24, ', first win') : null,
+      first && stage.bigBoss ? matRows(D.rewards.chapterBoss, 24, ', first win over the chapter boss') : null,
+      ss.stars < 3 ? matRows(D.rewards.threeStars, 24, ' for 3 stars') : null,
       h('div.tiny.dim', { style: 'margin-top:6px', text: '3 stars: no hero falls. 2 stars: one falls.' }));
     grid.appendChild(rew);
     p.appendChild(grid);
@@ -137,7 +147,7 @@
           team.push(id); S.setTeam(team); UI.refresh(); } }));
       });
       tp.appendChild(bench);
-    } else tp.appendChild(h('div.tiny.dim', { style: 'margin-top:8px', text: 'Recruit more heroes with War Horns to change the team.' }));
+    } else tp.appendChild(h('div.tiny.dim', { style: 'margin-top:8px', text: 'Summon more heroes to change the team.' }));
     p.appendChild(tp);
     p.appendChild(h('div.pre-go', null,
       UI.btn('Fight', 'gold big wide', function () { W.Battle.start(stage, team.slice()); }, { icon: 'sword_crossed', iconSize: 26, off: !team.length, why: 'Put at least one hero in the team.', sound: 'wave_start' })));
@@ -169,7 +179,7 @@
     }
     var rew = h('div.panel.tight.res-rewards', null,
       h('div.rew', null, UI.icon('silver', 26), h('b', { text: '+' + W.fmt(out.silver) }), ' Silver'),
-      out.horns ? h('div.rew', null, UI.icon('horn', 26), h('b', { text: '+' + out.horns }), ' War Horns') : null,
+      matRows(out.mats, 26),
       out.accountUps ? h('div.rew', null, UI.icon('crown', 26), h('span', null, 'You reached ', h('b', { text: 'level ' + S.d.account.lvl }))) : null);
     inner.appendChild(rew);
     var heroes = h('div.panel.tight.res-heroes');
@@ -194,7 +204,7 @@
     if (out.unlockedChapter) notes.push('Chapter ' + out.unlockedChapter + ' is open: ' + D.chapters[out.unlockedChapter - 1].name);
     if (out.unlockedHard) notes.push('Hard mode is open for chapter ' + stage.ch + '.');
     out.borders.forEach(function (b) { notes.push('New profile border: ' + D.borders.filter(function (x) { return x.id === b; })[0].name); });
-    if (win && UI.canRecruit()) notes.push('You have enough War Horns to recruit a hero.');
+    if (win && UI.canSummon()) notes.push('You have enough base material for a full summon.');
     notes.forEach(function (t) { inner.appendChild(h('div.res-note', null, UI.icon('flag', 18), h('span', { text: t }))); });
 
     var nx = win ? nextAfter(stage) : null, acts = h('div.res-actions');
@@ -207,53 +217,6 @@
     o.host.appendChild(box);
     return box;
   };
-
-  /* ================= Recruit ================= */
-  function recruitNow(id) {
-    var d = D.heroes[id], info = S.recruitInfo(id);
-    if (!info.ok) { UI.sfx('ui_error'); UI.toast(info.why, true); return; }
-    UI.confirm('Recruit ' + d.name + '?', d.name + ' the ' + d.title + ' joins at level ' + Math.max(1, Math.floor(S.bestLevel() / 2)) + '. This uses ' + info.cost + ' War Horns.', 'Sound the horns', function () {
-      if (!S.recruit(id)) return;
-      UI.sfx('recruit_horn');
-      var m = UI.modal({ cls: 'reveal.' + d.rarity, sticky: true, body: [
-        h('div.reveal-art', null, UI.figure(id, 220, 250)),
-        h('div.tiny.caps.gold', { style: 'text-align:center', text: 'A hero answers the horn' }),
-        h('h1', { style: 'text-align:center', text: d.name }),
-        h('div.row.center', { style: 'margin:6px 0' }, UI.rarityTag(d.rarity), UI.tag(d.title), UI.tag(UI.roleName(d.role))),
-        h('p.small.dim', { style: 'text-align:center', text: d.lore }) ],
-        actions: [UI.btn('See hero', 'dark', function () { m.close(); UI.go('hero', { id: id }); }), UI.btn('Done', 'gold', function () { m.close(); UI.refresh(); })] });
-      UI.refresh();
-    });
-  }
-  UI.recruitNow = recruitNow;
-  UI.screen('recruit', { render: function (p) {
-    p.appendChild(h('div.panel.wood.recruit-head', null, UI.icon('horn', 48),
-      h('div.grow', null, h('h2', null, h('span.gold', { text: String(S.d.horns) }), ' War Horns'),
-        h('div.small.dim', { text: 'Sound the horns and the hero you choose answers. No dice and no luck: you pick who joins.' }))));
-    var tabs = h('div.tabs', null,
-      h('button.tab.on', { type: 'button' }, 'Age I · Vikings'),
-      h('button.tab.locked', { type: 'button', onclick: function () { UI.sfx('ui_error'); UI.toast(D.ages.second.blurb); } }, UI.icon('lock', 14), ' ' + D.ages.second.name));
-    p.appendChild(tabs);
-    var ids = D.heroOrder.filter(function (id) { return D.heroes[id].recruit; });
-    ids.sort(function (a, b) { return (S.owned(a) - S.owned(b)) || (D.heroes[a].recruit.cost - D.heroes[b].recruit.cost); });
-    var list = h('div.grid.two');
-    ids.forEach(function (id) {
-      var d = D.heroes[id], info = S.recruitInfo(id), own = S.owned(id);
-      var act = own ? h('div.tag', null, UI.icon('check', 14), ' With you')
-        : UI.btn(info.locked ? 'Locked' : 'Recruit', info.ok ? 'gold sm' : 'dark sm', function () { recruitNow(id); }, { cost: { icon: 'horn', n: d.recruit.cost }, off: !info.ok, why: info.why, icon: info.locked ? 'lock' : null, iconSize: 16 });
-      list.appendChild(h('div.panel.tight.recruit-row.' + d.rarity + (own ? '.owned' : ''), null,
-        h('div.rr-pic', null, UI.heroCard(id, { locked: info.locked && !own, onclick: function () { UI.heroInfo(id); } })),
-        h('div.grow.rr-info', null,
-          h('div.nm', { text: d.name }), h('div.row.wrap', { style: 'gap:4px;margin:3px 0' }, UI.rarityTag(d.rarity), UI.tag(d.title), UI.tag(UI.roleName(d.role))),
-          h('div.tiny.dim', { text: d.passive.name + ': ' + d.passive.desc }),
-          !own && info.locked ? h('div.tiny.bad', { text: info.why }) : null,
-          h('div.rr-act', null, act))));
-    });
-    p.appendChild(list);
-    p.appendChild(h('div.panel.tight', { style: 'margin-top:10px' }, h('div.tiny.caps.gold', { text: 'How to earn War Horns' }),
-      h('div.small.dim', { text: 'First win on a stage: ' + D.horns.firstClear + '. First win over a boss: ' + D.horns.firstClearBoss + '. Three stars on a stage: ' + D.horns.threeStars + '. Each new profile level: ' + D.horns.accountLevel + '.' }),
-      h('div.tiny.dim', { style: 'margin-top:4px', text: 'Torvald, Ketil, Ylva and Eira joined you at the start.' })));
-  } });
 
   /* ================= Profile ================= */
   function nameBox(title, note, yes, cb) {
@@ -333,12 +296,8 @@
       h('div.set-row', null, h('span', { text: 'All sound' }), UI.btn(s.muted ? 'Off' : 'On', s.muted ? 'dark sm' : 'gold sm', function () { s.muted = !s.muted; S.save(); UI.applySound(); UI.refresh(); }, { icon: s.muted ? 'sound_off' : 'sound_on' }))));
     p.appendChild(UI.titleBar('Testing tools'));
     p.appendChild(h('div.panel', null,
-      h('p.small.dim', { text: 'For play-testers. These skip the grind so you can try everything.' }),
-      h('div.row.wrap', null,
-        UI.btn('+20,000 Silver', 'dark sm', function () { S.cheat('silver'); UI.sfx('coin'); UI.refresh(); }, { icon: 'silver' }),
-        UI.btn('+50 War Horns', 'dark sm', function () { S.cheat('horns'); UI.sfx('coin'); UI.refresh(); }, { icon: 'horn' }),
-        UI.btn('8 random gear', 'dark sm', function () { S.cheat('gear'); UI.sfx('chest'); UI.refresh(); }, { icon: 'chest' }),
-        UI.btn(s.unlockAll ? 'All stages open: on' : 'Open every stage', s.unlockAll ? 'gold sm' : 'dark sm', function () { S.cheat('unlock'); UI.refresh(); }, { icon: 'lock' }))));
+      h('p.small.dim', { text: 'For play-testers: give yourself materials and heroes, open every stage, and change the summoning numbers.' }),
+      UI.btn('Open the testing tools', 'gold sm', function () { UI.go('testing'); }, { icon: 'cog' })));
     p.appendChild(UI.titleBar('Your game'));
     p.appendChild(h('div.panel', null,
       h('div.row.wrap', null,

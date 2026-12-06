@@ -990,6 +990,67 @@ I.recruit = function (c, k, b) {
   glow(b, 50, 50, 40, k && k.color ? k.color : '#ffcf40', 0.6);
   T(c, 52, 55, 0, 0.98, function () { hornObj(c); });
 };
+/* ---------- summoning materials (all stand-ins) ---------- */
+function shard(c, pts, m) {
+  var bx = boxOf(pts), cx = (bx[0] + bx[2]) / 2, cy = (bx[1] + bx[3]) / 2;
+  faceted(c, pts, cx, cy, m);
+  c.lineJoin = 'round'; c.lineWidth = 1.4; c.strokeStyle = m.edge; c.stroke(polyP(pts));
+}
+I.mat_base = function (c, k, b) {
+  var m = kmat(k, M.ice);
+  glow(b, 50, 56, 46, '#8fd6ff', 0.32);
+  shard(c, [[18, 90], [12, 58], [25, 36], [38, 54], [40, 90]], m);
+  shard(c, [[62, 92], [58, 62], [73, 44], [88, 64], [85, 92]], m);
+  shard(c, [[34, 94], [29, 44], [50, 8], [69, 42], [65, 94]], m);
+  gloss(c, 44, 30, 5, 10, 0.5);
+};
+I.mat_rarity = function (c, k, b) {
+  var m = kmat(k, M.violet), pts = [[30, 16], [70, 16], [93, 42], [50, 94], [7, 42]];
+  glow(b, 50, 50, 49, k && k.color ? k.color : '#c58bff', 0.5);
+  faceted(c, pts, 50, 40, m);
+  line(c, [[7, 42], [93, 42]], 1.1, 'rgba(255,255,255,0.4)'); line(c, [[30, 16], [38, 42], [50, 94]], 0.9, 'rgba(255,255,255,0.28)'); line(c, [[70, 16], [62, 42], [50, 94]], 0.9, 'rgba(0,0,0,0.28)');
+  c.lineJoin = 'round'; c.lineWidth = 1.6; c.strokeStyle = m.edge; c.stroke(polyP(pts));
+  gloss(c, 40, 28, 9, 5, 0.6);
+};
+I.mat_age = function (c, k, b) {
+  var fm = kmat(k, M.bronze);
+  glow(b, 50, 50, 46, '#ffd58a', 0.3);
+  solid(c, polyP([[27, 20], [73, 20], [54, 50], [46, 50]]), M.ice, [27, 20, 73, 50], { bv: 1, edge: 1.2 });
+  solid(c, polyP([[46, 50], [54, 50], [73, 80], [27, 80]]), M.ice, [27, 50, 73, 80], { bv: 1, edge: 1.2 });
+  solid(c, polyP([[37, 27], [63, 27], [52, 45], [48, 45]]), M.gold, [37, 27, 63, 45], { bv: 0, edge: 0.6, spec: false });
+  solid(c, polyP([[32, 78], [68, 78], [57, 63], [50, 57], [43, 63]]), M.gold, [32, 57, 68, 78], { bv: 0, edge: 0.6, spec: false });
+  line(c, [[50, 46], [50, 60]], 1.6, '#f3c95a');
+  solid(c, rrP(17, 9, 66, 12, 4), fm, [17, 9, 83, 21], { bv: 1.6 });
+  solid(c, rrP(17, 79, 66, 12, 4), fm, [17, 79, 83, 91], { bv: 1.6 });
+};
+I.sigil = function (c, k, b) {
+  var m = kmat(k, M.gold), col = k && k.color ? k.color : '#ffd860', ink = 'rgba(64,32,4,0.88)';
+  for (var i = 0; i < 12; i++) { var a = i * TAU / 12 + 0.26; streak(b, 50 + Math.cos(a) * 20, 50 + Math.sin(a) * 20, 50 + Math.cos(a) * 49, 50 + Math.sin(a) * 49, 4, col, 0.7); }
+  glow(b, 50, 50, 44, col, 0.55);
+  solid(c, circ(50, 50, 35), m, [15, 15, 85, 85], { radial: 1, bv: 2.4 });
+  solid(c, ring(50, 50, 35, 28), m, [15, 15, 85, 85], { bv: 1.1, edge: 0.8 });
+  line(c, [[50, 29], [50, 71]], 4.2, ink); line(c, [[38, 35], [62, 65]], 3.4, ink); line(c, [[62, 35], [38, 65]], 3.4, ink);
+  line(c, [[48.6, 30], [48.6, 70]], 0.9, 'rgba(255,250,210,0.5)');
+  gloss(c, 39, 35, 9, 6, 0.5);
+};
+I.remnant = function (c, k, b) {
+  var m = k && k.color ? tone(k.color, { spec: 1 }) : mat('#eef6f8', '#93a8b3', '#3a4850', '#10161a', { spec: 1 });
+  glow(b, 50, 58, 42, '#9fd8e8', 0.25);
+  shard(c, [[12, 72], [21, 48], [39, 54], [36, 80]], m);
+  shard(c, [[43, 46], [56, 16], [71, 34], [62, 58]], m);
+  shard(c, [[55, 88], [60, 65], [85, 62], [89, 84]], m);
+  shard(c, [[31, 95], [38, 84], [50, 89], [43, 97]], m);
+};
+I.summon = function (c, k, b) {
+  var col = k && k.color ? k.color : '#8fe6ff';
+  for (var i = 0; i < 10; i++) { var a = i * TAU / 10 - PI / 2; streak(b, 50 + Math.cos(a) * 16, 52 + Math.sin(a) * 16, 50 + Math.cos(a) * 50, 52 + Math.sin(a) * 50, 4, col, 0.7); }
+  glow(b, 50, 52, 42, col, 0.6);
+  solid(c, ring(50, 52, 41, 31), M.stone, [9, 11, 91, 93], { bv: 2 });
+  for (var j = 0; j < 8; j++) { var a2 = j * TAU / 8 + 0.39, x = 50 + Math.cos(a2) * 36, y = 52 + Math.sin(a2) * 36; solid(c, circ(x, y, 2.6), M.gold, [x - 3, y - 3, x + 3, y + 3], { radial: 1, bv: 0.5, edge: 0.6 }); }
+  var st = starPts(50, 52, 25, 8, 4), sm = tone('#dff8ff', { spec: 1 });
+  faceted(c, st, 50, 52, sm);
+  c.lineJoin = 'round'; c.lineWidth = 1.2; c.strokeStyle = sm.edge; c.stroke(polyP(st));
+};
 I.copy = function (c) { parchSheet(c, 14, 10, 50, 62); parchSheet(c, 36, 28, 50, 62); };
 I.paste = function (c) {
   solid(c, rrP(16, 14, 68, 82, 5), M.wood, [16, 14, 84, 96], { ga: PI / 2, bv: 2 });

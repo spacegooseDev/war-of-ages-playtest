@@ -4,7 +4,7 @@
   var root = typeof window !== 'undefined' ? window : globalThis;
   var W = root.WOA, D = W.D, C = W.Calc;
   var S = W.State = {};
-  var KEY = 'woa.save.v1';
+  var KEY = 'woa.save.v1';   /* where the browser keeps the game. The name stays the same so earlier saves are found. */
   var mem = {};
   var LS = null; try { LS = (typeof window !== 'undefined' && window && window.localStorage) || null; } catch (e) { LS = null; }
   var store = {
@@ -15,29 +15,44 @@
   var rnd = W.rng((Date.now() ^ 0x5bd1e995) >>> 0);
   S.random = function () { return rnd(); };
 
+  function newMats(pack) { var m = {}; D.matOrder.forEach(function (k) { m[k] = (pack && pack[k]) || 0; }); return m; }
   S.fresh = function () {
-    var d = { v: 1, created: Date.now(), isNew: true,
+    var d = { v: 2, created: Date.now(), isNew: true,
       profile: { name: 'Wanderer', avatar: 'torvald', border: 'iron' },
-      account: { lvl: 1, xp: 0 }, silver: 300, horns: D.horns.start,
+      account: { lvl: 1, xp: 0 }, silver: 300, mats: newMats(D.rewards.start),
       heroes: {}, items: [], nextItem: 1, stages: {}, team: D.starters.slice(),
+      summon: { miss: 0, newFirst: true, count: 0 }, tune: {},
       settings: { sfx: 0.8, music: 0.5, muted: false, speed: 1, auto: false },
       stats: { fights: 0, wins: 0, silver: 0, gear: 0 }, seen: {} };
-    D.starters.forEach(function (id) { d.heroes[id] = { lvl: 1, xp: 0 }; });
+    D.starters.forEach(function (id) { d.heroes[id] = { lvl: 1, xp: 0, rank: 0, copies: 0 }; });
     return d;
   };
+  /* A game saved before summoning existed (version 1) is carried over, never wiped: War Horns become base material,
+     and the two starters it did not have join at the level of its strongest hero. */
+  function migrate(d) {
+    if (d.v !== 1) return d;
+    if (!d.heroes || typeof d.heroes !== 'object') d.heroes = {};
+    var best = 1, id; for (id in d.heroes) best = Math.max(best, Math.round(d.heroes[id] && d.heroes[id].lvl) || 1);
+    d.mats = newMats(D.rewards.start); d.mats.base += Math.ceil((+d.horns || 0) / 2); delete d.horns;
+    D.starters.forEach(function (sid) { if (!d.heroes[sid]) d.heroes[sid] = { lvl: Math.min(D.maxLevel, best), xp: 0 }; });
+    d.v = 2; d.note = 'summoning';
+    return d;
+  }
   function repair(d) {
     var f = S.fresh();
-    if (!d || typeof d !== 'object' || d.v !== 1) return f;
-    ['profile', 'account', 'settings', 'stats', 'seen', 'heroes', 'stages'].forEach(function (k) { if (!d[k] || typeof d[k] !== 'object') d[k] = f[k]; });
+    if (!d || typeof d !== 'object' || (d.v !== 1 && d.v !== 2)) return f;
+    d = migrate(d);
+    ['profile', 'account', 'settings', 'stats', 'seen', 'heroes', 'stages', 'mats', 'summon', 'tune'].forEach(function (k) { if (!d[k] || typeof d[k] !== 'object') d[k] = f[k]; });
+    D.matOrder.forEach(function (k) { d.mats[k] = (typeof d.mats[k] === 'number' && d.mats[k] >= 0) ? Math.floor(d.mats[k]) : 0; });
+    d.summon.miss = Math.max(0, Math.round(d.summon.miss) || 0); d.summon.count = Math.max(0, Math.round(d.summon.count) || 0); d.summon.newFirst = d.summon.newFirst !== false;
     for (var k in f.settings) if (d.settings[k] === undefined) d.settings[k] = f.settings[k];
     for (var k2 in f.stats) if (typeof d.stats[k2] !== 'number') d.stats[k2] = 0;
     if (!Array.isArray(d.items)) d.items = [];
     if (!Array.isArray(d.team)) d.team = [];
     if (typeof d.silver !== 'number' || !(d.silver >= 0)) d.silver = 0;
-    if (typeof d.horns !== 'number' || !(d.horns >= 0)) d.horns = 0;
     if (typeof d.nextItem !== 'number') d.nextItem = 1 + d.items.reduce(function (a, it) { return Math.max(a, it.id || 0); }, 0);
-    for (var id in d.heroes) { if (!D.heroes[id]) { delete d.heroes[id]; continue; } var h = d.heroes[id]; h.lvl = W.clamp(Math.round(h.lvl) || 1, 1, D.maxLevel); h.xp = Math.max(0, Math.round(h.xp) || 0); }
-    D.starters.forEach(function (id) { if (!d.heroes[id]) d.heroes[id] = { lvl: 1, xp: 0 }; });
+    for (var id in d.heroes) { if (!D.heroes[id]) { delete d.heroes[id]; continue; } var h = d.heroes[id]; h.lvl = W.clamp(Math.round(h.lvl) || 1, 1, D.maxLevel); h.xp = Math.max(0, Math.round(h.xp) || 0); h.rank = W.clamp(Math.round(h.rank) || 0, 0, D.summon.rankMax); h.copies = Math.max(0, Math.round(h.copies) || 0); }
+    D.starters.forEach(function (id) { if (!d.heroes[id]) d.heroes[id] = { lvl: 1, xp: 0, rank: 0, copies: 0 }; });
     d.items = d.items.filter(function (it) { return it && D.slots[it.slot] && D.sets[it.set] && D.rarity[it.rarity]; });
     d.items.forEach(function (it) { if (it.on && !d.heroes[it.on]) it.on = null; it.lvl = W.clamp(it.lvl || 0, 0, D.gearMaxLevel); if (!Array.isArray(it.subs)) it.subs = []; });
     d.team = d.team.filter(function (id) { return d.heroes[id]; }).slice(0, 4);
@@ -50,12 +65,35 @@
   S.load = function () {
     var raw = store.get(KEY), d = null;
     if (raw) { try { d = JSON.parse(raw); } catch (e) { d = null; } }
-    S.d = repair(d);
+    S.d = repair(d); S.applyTune();
     if (!S.borderUnlocked(S.d.profile.border)) S.d.profile.border = 'iron';
     return S.d;
   };
   S.save = function () { S.d.saved = Date.now(); store.set(KEY, JSON.stringify(S.d)); };
-  S.reset = function () { store.del(KEY); S.d = S.fresh(); S.save(); };
+  S.reset = function () { store.del(KEY); S.d = S.fresh(); S.applyTune(); S.save(); };
+
+  /* ---------- Numbers a tester has changed (kept in the save, so they survive an update) ---------- */
+  function getPath(o, path) { path.split('.').forEach(function (k) { o = o[k]; }); return o; }
+  function setPath(o, path, v) { var ks = path.split('.'); for (var i = 0; i < ks.length - 1; i++) o = o[ks[i]]; o[ks[ks.length - 1]] = v; }
+  function knobDef(path) { for (var i = 0; i < D.knobs.length; i++) if (D.knobs[i][0] === path) return D.knobs[i]; return null; }
+  S.knob = function (path) { return getPath(D.summon, path); };
+  S.knobDefault = function (path) { return getPath(D.summonDefaults, path); };
+  S.applyTune = function () {
+    var def = JSON.parse(JSON.stringify(D.summonDefaults)), k; for (k in def) D.summon[k] = def[k];
+    var t = (S.d && S.d.tune) || {};
+    D.knobs.forEach(function (kn) {
+      var v = t[kn[0]]; if (typeof v !== 'number' || !isFinite(v)) return;
+      var sc = kn[4] ? 100 : 1; v = W.clamp(v, kn[2] / sc, kn[3] / sc); if (!kn[4]) v = Math.round(v);
+      setPath(D.summon, kn[0], v);
+    });
+  };
+  S.setKnob = function (path, v) {
+    if (!knobDef(path) || typeof v !== 'number' || !isFinite(v)) return false;
+    if (Math.abs(v - S.knobDefault(path)) < 1e-9) delete S.d.tune[path]; else S.d.tune[path] = v;
+    S.applyTune(); S.save(); return true;
+  };
+  S.resetKnobs = function () { S.d.tune = {}; S.applyTune(); S.save(); };
+  S.knobsChanged = function () { return Object.keys(S.d.tune).length; };
 
   /* ---------- Heroes ---------- */
   S.owned = function (id) { return !!S.d.heroes[id]; };
@@ -65,7 +103,10 @@
     var out = {}; S.d.items.forEach(function (it) { if (it.on === id) out[it.slot] = it; });
     return out;
   };
-  S.stats = function (id) { var g = S.itemsOf(id); return C.heroStats(id, S.level(id), D.slotOrder.map(function (s) { return g[s]; })); };
+  S.rank = function (id) { return (S.d.heroes[id] && S.d.heroes[id].rank) || 0; };
+  S.spare = function (id) { return (S.d.heroes[id] && S.d.heroes[id].copies) || 0; };
+  S.spareTotal = function () { var t = 0; for (var id in S.d.heroes) t += S.d.heroes[id].copies || 0; return t; };
+  S.stats = function (id) { var g = S.itemsOf(id); return C.heroStats(id, S.level(id), D.slotOrder.map(function (s) { return g[s]; }), S.rank(id)); };
   S.power = function (id) { return C.power(S.stats(id)); };
   S.teamPower = function (team) { return (team || S.d.team).reduce(function (a, id) { return a + S.power(id); }, 0); };
   S.bestLevel = function () { var b = 1; for (var id in S.d.heroes) b = Math.max(b, S.d.heroes[id].lvl); return b; };
@@ -79,7 +120,7 @@
   };
   /* Silver training: only up to the level of your strongest hero. */
   S.trainInfo = function (id) {
-    var h = S.d.heroes[id]; if (!h) return { ok: false, why: 'Not recruited yet.' };
+    var h = S.d.heroes[id]; if (!h) return { ok: false, why: 'Not with you yet.' };
     var cost = D.levelCost(h.lvl);
     if (h.lvl >= D.maxLevel) return { ok: false, cost: 0, why: 'At the highest level.' };
     if (h.lvl >= S.bestLevel()) return { ok: false, cost: cost, why: 'Your strongest hero grows by fighting. Silver trains the others up to this level.' };
@@ -94,21 +135,89 @@
     var seen = {}; S.d.team = team.filter(function (id) { if (!S.d.heroes[id] || seen[id]) return false; seen[id] = 1; return true; }).slice(0, 4);
     S.save();
   };
-  S.recruitInfo = function (id) {
-    var h = D.heroes[id]; if (!h) return { ok: false, why: 'Unknown hero.' };
-    if (S.owned(id)) return { ok: false, owned: true, why: 'Already with you.' };
-    if (!h.recruit) return { ok: false, why: 'Joins at the start.' };
-    var need = h.recruit.need || 0;
-    if (need && !S.chapterCleared(need, false)) return { ok: false, cost: h.recruit.cost, locked: true, why: 'Finish chapter ' + need + ' first.' };
-    if (S.d.horns < h.recruit.cost) return { ok: false, cost: h.recruit.cost, why: 'You need ' + (h.recruit.cost - S.d.horns) + ' more War Horns.' };
-    return { ok: true, cost: h.recruit.cost };
+  /* ---------- Summoning (the rules are in data.js, D.summon) ---------- */
+  /* The chance of each rarity for one hero, from how much rarity material is loaded. */
+  S.rarityOdds = function (units) {
+    var c = D.summon, t = W.clamp((units || 0) / c.gauge, 0, 1);
+    var leg = W.clamp(W.lerp(c.oddsEmpty.legendary, c.oddsFull.legendary, t), 0, 1);
+    var ep = W.clamp(W.lerp(c.oddsEmpty.epic, c.oddsFull.epic, t), 0, 1 - leg);
+    return { rare: Math.max(0, 1 - leg - ep), epic: ep, legendary: leg };
   };
-  S.recruit = function (id) {
-    var info = S.recruitInfo(id); if (!info.ok) return false;
-    S.d.horns -= info.cost;
-    S.d.heroes[id] = { lvl: Math.max(1, Math.floor(S.bestLevel() / 2)), xp: 0 };
-    S.save(); return true;
+  /* The Legendary chance of the next hero summoned with a Sigil: it climbs with each miss. */
+  S.sigilChance = function (miss) { var c = D.summon.sigil; return W.clamp(c.start + c.step * (miss == null ? S.d.summon.miss : miss), 0, 1); };
+  S.pool = function (rarity) { return D.heroOrder.filter(function (id) { return D.heroes[id].rarity === rarity; }); };
+  S.cleanRecipe = function (rc) {
+    var c = D.summon; rc = rc || {};
+    return { heroes: W.clamp(Math.round(rc.heroes) || 1, 1, c.maxHeroes), rarity: W.clamp(Math.round(rc.rarity) || 0, 0, c.gauge), sigil: !!rc.sigil };
   };
+  /* One summon, worked out without touching the saved game. st = { miss, owned: { id: true }, newFirst }. */
+  S.rollSummon = function (rc, st, r) {
+    var out = [];
+    for (var i = 0; i < rc.heroes; i++) {
+      var rarity, x = r();
+      if (rc.sigil) { if (x < S.sigilChance(st.miss)) { rarity = 'legendary'; st.miss = 0; } else { rarity = 'epic'; st.miss++; } }
+      else { var o = S.rarityOdds(rc.rarity); rarity = x < o.legendary ? 'legendary' : x < o.legendary + o.epic ? 'epic' : 'rare'; }
+      var pool = S.pool(rarity); if (!pool.length) pool = D.heroOrder.slice();
+      if (st.newFirst) { var fresh = pool.filter(function (id) { return !st.owned[id]; }); if (fresh.length) pool = fresh; }
+      var id = pool[Math.floor(r() * pool.length)];
+      out.push({ id: id, rarity: rarity, isNew: !st.owned[id] });
+      st.owned[id] = true;
+    }
+    return out;
+  };
+  S.summonInfo = function (rc) {
+    var c = D.summon, m = S.d.mats; rc = S.cleanRecipe(rc);
+    var cost = { base: rc.heroes * c.basePerHero, rarity: rc.rarity, sigil: rc.sigil ? c.sigil.need : 0 };
+    if (rc.sigil && (rc.heroes < c.maxHeroes || rc.rarity < c.gauge)) return { ok: false, cost: cost, recipe: rc, why: 'A Sigil works only when every material is filled to the top.' };
+    if (m.base < cost.base) return { ok: false, cost: cost, recipe: rc, why: 'You need ' + (cost.base - m.base) + ' more base material. The first win on each stage pays it.' };
+    if (m.rarity < cost.rarity) return { ok: false, cost: cost, recipe: rc, why: 'You need ' + (cost.rarity - m.rarity) + ' more rarity material.' };
+    if (m.sigil < cost.sigil) return { ok: false, cost: cost, recipe: rc, why: 'You have no Sigil. The boss at the end of each chapter pays one.' };
+    return { ok: true, cost: cost, recipe: rc };
+  };
+  S.summon = function (rc, r) {
+    var info = S.summonInfo(rc); if (!info.ok) return null;
+    rc = info.recipe;
+    var d = S.d, owned = {}; S.ownedIds().forEach(function (id) { owned[id] = true; });
+    var st = { miss: d.summon.miss, owned: owned, newFirst: d.summon.newFirst };
+    var before = S.sigilChance(), join = Math.max(1, Math.floor(S.bestLevel() / 2)), list = S.rollSummon(rc, st, r || rnd);
+    d.mats.base -= info.cost.base; d.mats.rarity -= info.cost.rarity; d.mats.sigil -= info.cost.sigil;
+    d.summon.miss = st.miss; d.summon.count++;
+    list.forEach(function (x) {
+      if (d.heroes[x.id]) d.heroes[x.id].copies = (d.heroes[x.id].copies || 0) + 1;
+      else d.heroes[x.id] = { lvl: join, xp: 0, rank: 0, copies: 0 };
+    });
+    S.save();
+    return { list: list, sigil: rc.sigil, before: before, recipe: rc };
+  };
+  /* The same recipe many times over, without touching the saved game: what a tester should expect on average. */
+  S.trySummons = function (rc, n, seed) {
+    rc = S.cleanRecipe(rc);
+    var r = W.rng(seed || 12345), st = { miss: 0, owned: {}, newFirst: false }, tot = { rare: 0, epic: 0, legendary: 0 }, dry = 0, run = 0, worst = 0;
+    for (var i = 0; i < n; i++) {
+      var got = false;
+      S.rollSummon(rc, st, r).forEach(function (x) { tot[x.rarity]++; if (x.rarity === 'legendary') got = true; });
+      if (got) run = 0; else { dry++; run++; if (run > worst) worst = run; }
+    }
+    return { recipe: rc, summons: n, heroes: n * rc.heroes, tot: tot, dry: dry, worst: worst };
+  };
+  /* Duplicates: a spare copy ranks up the hero you have, or breaks down into Remnants. */
+  S.rankInfo = function (id) {
+    var h = S.d.heroes[id]; if (!h) return { ok: false, why: 'Not with you yet.' };
+    if ((h.rank || 0) >= D.summon.rankMax) return { ok: false, why: 'Already at the highest rank. Spare copies can be broken down.' };
+    if (!h.copies) return { ok: false, why: 'Summon a duplicate of this hero to rank up.' };
+    return { ok: true };
+  };
+  S.rankUp = function (id) { if (!S.rankInfo(id).ok) return false; var h = S.d.heroes[id]; h.copies--; h.rank = (h.rank || 0) + 1; S.save(); return true; };
+  S.breakDown = function (id) {
+    var h = S.d.heroes[id]; if (!h || !h.copies) return 0;
+    var n = D.summon.remnants[D.heroes[id].rarity] || 0; h.copies--; S.d.mats.remnant += n; S.save(); return n;
+  };
+  S.tradeInfo = function (what) {
+    var cost = D.summon.trade[what]; if (!cost) return { ok: false, cost: 0, why: 'Not for trade.' };
+    if (S.d.mats.remnant < cost) return { ok: false, cost: cost, why: 'You need ' + cost + ' Remnants. Break down spare copies of heroes to get them.' };
+    return { ok: true, cost: cost };
+  };
+  S.trade = function (what) { var i = S.tradeInfo(what); if (!i.ok) return false; S.d.mats.remnant -= i.cost; S.d.mats[what]++; S.save(); return true; };
 
   /* ---------- Campaign progress ---------- */
   S.stageState = function (key) { return S.d.stages[key] || { stars: 0, clears: 0 }; };
@@ -231,9 +340,10 @@
   S.applyResult = function (stage, result, team, r) {
     r = r || rnd;
     var d = S.d, st = d.stages[stage.key] || (d.stages[stage.key] = { stars: 0, clears: 0 });
-    var out = { win: result.win, stars: result.stars, firstClear: false, newBest: false, silver: 0, horns: 0, heroXp: 0, levelUps: [], accountUps: 0, item: null, itemSold: 0, borders: [], unlockedHard: false, unlockedChapter: 0 };
+    var out = { win: result.win, stars: result.stars, firstClear: false, newBest: false, silver: 0, mats: {}, heroXp: 0, levelUps: [], accountUps: 0, item: null, itemSold: 0, borders: [], unlockedHard: false, unlockedChapter: 0 };
     var bordersBefore = D.borders.filter(function (b) { return S.borderUnlocked(b.id); }).map(function (b) { return b.id; });
-    var hardBefore = S.hardOpen(stage.ch);
+    var hardBefore = S.hardOpen(stage.ch), R = D.rewards;
+    function pay(pack) { for (var k in pack) out.mats[k] = (out.mats[k] || 0) + pack[k]; }
     d.stats.fights++;
     var plunder = team.indexOf('ketil') >= 0 ? 1.1 : 1;
     if (result.win) {
@@ -241,8 +351,8 @@
       out.firstClear = st.clears === 0;
       out.silver = Math.round(stage.silver * (out.firstClear ? 4 : 1) * plunder);
       out.heroXp = D.stageHeroXp(stage.ch, stage.st, stage.hard);
-      if (out.firstClear) out.horns += stage.boss ? D.horns.firstClearBoss : D.horns.firstClear;
-      if (result.stars >= 3 && st.stars < 3) out.horns += D.horns.threeStars;
+      if (out.firstClear) { pay(stage.boss ? R.firstClearBoss : R.firstClear); if (stage.bigBoss) pay(R.chapterBoss); }
+      if (result.stars >= 3 && st.stars < 3) pay(R.threeStars);
       if (result.stars > st.stars) { out.newBest = st.clears > 0; st.stars = result.stars; }
       st.clears++;
       var odds = D.dropOdds[(stage.hard ? 'hard' : 'normal') + (stage.boss ? 'Boss' : '')], rarity = pickRarity(odds, r);
@@ -255,10 +365,11 @@
       out.silver = Math.round(stage.silver * 0.15);
       out.heroXp = Math.round(D.stageHeroXp(stage.ch, stage.st, stage.hard) * 0.25);
     }
-    d.silver += out.silver; d.stats.silver += out.silver; d.horns += out.horns;
+    d.silver += out.silver; d.stats.silver += out.silver;
     team.forEach(function (id) { var before = S.level(id), g = S.addXp(id, out.heroXp); if (g) out.levelUps.push({ id: id, from: before, to: before + g }); });
     d.account.xp += Math.round(stage.xp * (result.win ? 1 : 0.25));
-    while (d.account.xp >= D.accountXpFor(d.account.lvl)) { d.account.xp -= D.accountXpFor(d.account.lvl); d.account.lvl++; out.accountUps++; d.horns += D.horns.accountLevel; out.horns += D.horns.accountLevel; }
+    while (d.account.xp >= D.accountXpFor(d.account.lvl)) { d.account.xp -= D.accountXpFor(d.account.lvl); d.account.lvl++; out.accountUps++; pay(R.accountLevel); }
+    for (var mk in out.mats) d.mats[mk] = (d.mats[mk] || 0) + out.mats[mk];
     D.borders.forEach(function (b) { if (bordersBefore.indexOf(b.id) < 0 && S.borderUnlocked(b.id)) out.borders.push(b.id); });
     if (!hardBefore && S.hardOpen(stage.ch)) { out.unlockedHard = true; if (stage.ch < D.chapters.length) out.unlockedChapter = stage.ch + 1; }
     S.save();
@@ -275,17 +386,31 @@
     if (parts.length !== 3 || parts[0] !== 'WOA1') return { ok: false, why: 'That does not look like a War of Ages save code.' };
     if (W.hash(parts[1]).toString(36) !== parts[2]) return { ok: false, why: 'The code is incomplete or was changed. Copy it again in full.' };
     var d; try { d = JSON.parse(b64d(parts[1])); } catch (e) { return { ok: false, why: 'The code could not be read.' }; }
-    if (!d || d.v !== 1) return { ok: false, why: 'The code is from a different version of the game.' };
-    S.d = repair(d); S.d.isNew = false; S.save();
+    if (!d || (d.v !== 1 && d.v !== 2)) return { ok: false, why: 'The code is from a different version of the game.' };
+    S.d = repair(d); S.d.isNew = false; S.applyTune(); S.save();
     return { ok: true };
   };
 
   /* ---------- Testing tools (for play-testers) ---------- */
   S.cheat = function (what) {
-    if (what === 'silver') S.d.silver += 20000;
-    if (what === 'horns') S.d.horns += 50;
-    if (what === 'unlock') S.d.settings.unlockAll = !S.d.settings.unlockAll;
+    var d = S.d, best = S.bestLevel(), id;
+    if (what === 'silver') d.silver += 20000;
+    if (what === 'base') d.mats.base += 12;
+    if (what === 'rarity') d.mats.rarity += 20;
+    if (what === 'sigil') d.mats.sigil += 1;
+    if (what === 'remnant') d.mats.remnant += 20;
+    if (what === 'unlock') d.settings.unlockAll = !d.settings.unlockAll;
     if (what === 'gear') for (var i = 0; i < 8; i++) S.addItem(S.makeItem(rnd, { tier: 1 + Math.floor(rnd() * 6), rarity: D.rarityOrder[Math.floor(rnd() * 4)] }));
+    if (what === 'heroes') D.heroOrder.forEach(function (h) { if (!d.heroes[h]) d.heroes[h] = { lvl: best, xp: 0, rank: 0, copies: 0 }; });
+    if (what === 'copies') for (id in d.heroes) d.heroes[id].copies = (d.heroes[id].copies || 0) + 1;
+    if (what === 'levels') for (id in d.heroes) { d.heroes[id].lvl = Math.min(D.maxLevel, d.heroes[id].lvl + 5); d.heroes[id].xp = 0; }
+    if (what === 'starters') {
+      for (id in d.heroes) if (D.starters.indexOf(id) < 0) delete d.heroes[id];
+      D.starters.forEach(function (h) { d.heroes[h].rank = 0; d.heroes[h].copies = 0; });
+      d.items.forEach(function (it) { if (it.on && !d.heroes[it.on]) it.on = null; });
+      d.team = D.starters.slice(); d.summon.miss = 0;
+      if (!d.heroes[d.profile.avatar]) d.profile.avatar = 'torvald';
+    }
     S.save();
   };
 })();

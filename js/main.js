@@ -14,6 +14,11 @@
     UI.go('camp');
     var b = document.getElementById('boot'); if (b) { b.classList.add('gone'); setTimeout(function () { if (b.parentNode) b.parentNode.removeChild(b); }, 500); }
     if (S.d.isNew) UI.welcome();
+    else if (S.d.note === 'summoning') {
+      delete S.d.note; S.save();
+      var m = UI.modal({ title: 'Heroes are summoned now', body: UI.h('p.small', { style: 'text-align:center', text: 'Your game was kept. War Horns became base material, and Jarl Hrafn and Ulf joined you as part of the new starter team. Load materials on the Summon screen to bring back more heroes.' }),
+        actions: [UI.btn('Later', 'dark', function () { m.close(); }), UI.btn('Summon', 'gold', function () { m.close(); UI.go('summon'); })] });
+    }
   }
   window.addEventListener('error', function (e) { try { console.error('WOA error', e.message); } catch (x) {} });
   function start() { if (document.fonts && document.fonts.ready) { var done = false, go = function () { if (!done) { done = true; boot(); } }; document.fonts.ready.then(go, go); setTimeout(go, 1200); } else boot(); }

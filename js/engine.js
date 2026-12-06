@@ -12,8 +12,9 @@
     var v = (D.mainBase[st] + D.mainPerTier[st] * (item.tier - 1)) * D.rarity[item.rarity].gear * (1 + (flat ? 0.1 : 0.05) * item.lvl);
     return flat ? Math.round(v) : Math.round(v * 10) / 10;
   };
-  C.heroStats = function (heroId, level, items) {
-    var h = D.heroes[heroId], g = D.growth(level), r = D.rarity[h.rarity].mult;
+  /* rank: how many duplicates have been merged into this hero. Each rank adds a share of Health, Attack and Defense. */
+  C.heroStats = function (heroId, level, items, rank) {
+    var h = D.heroes[heroId], g = D.growth(level), r = D.rarity[h.rarity].mult * (1 + (rank || 0) * D.summon.rankBonus);
     var flat = { hp: 0, atk: 0, def: 0, spd: 0, crit: 0 }, pct = { hp: 0, atk: 0, def: 0, spd: 0 }, sets = {};
     function add(stat, v) {
       if (stat === 'atkPct') pct.atk += v; else if (stat === 'hpPct') pct.hp += v; else if (stat === 'defPct') pct.def += v;
@@ -38,9 +39,9 @@
     };
   };
   C.power = function (st) { return Math.round(st.hp * 0.09 + st.atk * 1.0 + st.def * 0.9 + st.spd * 1.6 + st.crit * 2.5); };
-  C.heroSpec = function (heroId, level, items) {
+  C.heroSpec = function (heroId, level, items, rank) {
     var h = D.heroes[heroId];
-    return { id: heroId, name: h.name, side: 'hero', level: level, stats: C.heroStats(heroId, level, items), skills: h.skills, passive: h.passive, boss: false };
+    return { id: heroId, name: h.name, side: 'hero', level: level, stats: C.heroStats(heroId, level, items, rank), skills: h.skills, passive: h.passive, boss: false };
   };
   C.enemySpec = function (id, lvl, tune) {
     var e = D.enemies[id], g = D.growth(lvl), th = tune ? tune[0] : 1, ta = tune ? tune[1] : 1;

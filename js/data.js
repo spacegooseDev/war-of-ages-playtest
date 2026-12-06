@@ -1,5 +1,5 @@
 /* War of Ages web tester: every rule, number and name in the game.
-   EVERYTHING HERE IS A STAND-IN for play-testing. The owner and his friends decide what stays. */
+   EVERYTHING HERE IS A STAND-IN for play-testing. Play-testing decides what stays. */
 (function () {
   var root = typeof window !== 'undefined' ? window : globalThis;
   var W = root.WOA = root.WOA || {};
@@ -45,9 +45,11 @@
 
   function S(id, name, icon, cd, kind, target, desc, fx) { return { id: id, name: name, icon: icon, cd: cd, kind: kind, target: target, desc: desc, fx: fx }; }
 
-  /* ---------- Heroes: the Viking Age ---------- */
+  /* ---------- Heroes: the Viking Age ----------
+     Heroes are Rare, Epic or Legendary, and a hero's rarity never changes (from the design). Common is for gear only.
+     The design's Mythic heroes (real and mythological figures, Norse gods for the Vikings) are not in the tester yet. */
   D.heroes = {
-    ketil: { id: 'ketil', name: 'Ketil', title: 'Raider', age: 'viking', role: 'attack', rarity: 'common', starter: true,
+    ketil: { id: 'ketil', name: 'Ketil', title: 'Raider', age: 'viking', role: 'attack', rarity: 'rare',
       base: { hp: 900, atk: 104, def: 50, spd: 101, crit: 10 },
       lore: 'First over the side of the ship and first back with his arms full.',
       passive: { id: 'plunder', name: 'Plunder', desc: 'With Ketil on the team, fights pay 10% more Silver.' },
@@ -56,7 +58,7 @@
         S('ketil2', 'Axe Volley', 'throw_axe', 3, 'ranged', 'all', 'Throws axes at every enemy.', [{ k: 'dmg', m: 0.72 }]),
         S('ketil3', 'Smash and Grab', 'strike', 4, 'melee', 'enemy', 'A heavy blow on one enemy. If it falls, Ketil acts again sooner.', [{ k: 'dmg', m: 1.75 }, { k: 'onKill', fx: [{ k: 'tm', v: 0.6, to: 'self' }] }])
       ] },
-    ylva: { id: 'ylva', name: 'Ylva', title: 'Huntress', age: 'viking', role: 'attack', rarity: 'common', starter: true,
+    ylva: { id: 'ylva', name: 'Ylva', title: 'Huntress', age: 'viking', role: 'attack', rarity: 'rare',
       base: { hp: 820, atk: 110, def: 44, spd: 106, crit: 12 },
       lore: 'She fed a whole steading through three hard winters with one bow.',
       passive: { id: 'keenEye', name: 'Keen Eye', desc: 'Ylva has +15% critical chance.', crit: 15 },
@@ -83,8 +85,8 @@
         S('eira2', 'Poultice', 'heal', 3, 'support', 'ally', 'Heals the most wounded ally and removes one harm from them.', [{ k: 'heal', m: 2.0, to: 'lowest' }, { k: 'cleanse', to: 'lowest', n: 1 }]),
         S('eira3', 'Hearth Smoke', 'cleanse', 5, 'support', 'allies', 'Heals every ally and gives them Mending for 2 turns.', [{ k: 'heal', m: 0.9, to: 'allies' }, { k: 'buff', id: 'regen', turns: 2, to: 'allies' }])
       ] },
-    sigrid: { id: 'sigrid', name: 'Sigrid', title: 'Shieldmaiden', age: 'viking', role: 'attack', rarity: 'rare',
-      base: { hp: 960, atk: 108, def: 58, spd: 100, crit: 12 }, recruit: { cost: 15 },
+    sigrid: { id: 'sigrid', name: 'Sigrid', title: 'Shieldmaiden', age: 'viking', role: 'attack', rarity: 'legendary',
+      base: { hp: 960, atk: 108, def: 58, spd: 100, crit: 12 },
       lore: 'She took up her father\'s shield the day he fell, and has not put it down.',
       passive: { id: 'bloodScent', name: 'Blood Scent', desc: 'Sigrid deals 25% more damage to Bleeding enemies.', bonus: 0.25 },
       skills: [
@@ -92,8 +94,8 @@
         S('sigrid2', 'Cleave', 'cleave', 3, 'melee', 'enemy', 'A wide swing: full force on one enemy and half force on the others.', [{ k: 'dmg', m: 1.25 }, { k: 'dmg', m: 0.6, to: 'others' }]),
         S('sigrid3', 'Shield Bash', 'bash', 4, 'melee', 'enemy', 'Slams one enemy. 65% chance to Stun it for 1 turn.', [{ k: 'dmg', m: 1.35 }, { k: 'debuff', id: 'stun', turns: 1, chance: 0.65 }])
       ] },
-    hallvard: { id: 'hallvard', name: 'Hallvard', title: 'Skald', age: 'viking', role: 'support', rarity: 'rare',
-      base: { hp: 980, atk: 84, def: 58, spd: 108, crit: 8 }, recruit: { cost: 15 },
+    hallvard: { id: 'hallvard', name: 'Hallvard', title: 'Skald', age: 'viking', role: 'support', rarity: 'epic',
+      base: { hp: 980, atk: 84, def: 58, spd: 108, crit: 8 },
       lore: 'A poet who has sung at three kings\' tables and fought in all their wars.',
       passive: { id: 'verse', name: 'Long Verse', desc: 'Helpful effects Hallvard gives last 1 turn longer.' },
       skills: [
@@ -102,7 +104,7 @@
         S('hallvard3', 'Rousing Chorus', 'rally', 5, 'support', 'allies', 'Raises every ally\'s Speed for 2 turns and removes one harm from each.', [{ k: 'buff', id: 'spdUp', turns: 2, to: 'allies' }, { k: 'cleanse', to: 'allies', n: 1 }])
       ] },
     brand: { id: 'brand', name: 'Brand', title: 'Smith', age: 'viking', role: 'defense', rarity: 'rare',
-      base: { hp: 1180, atk: 72, def: 90, spd: 92, crit: 8 }, recruit: { cost: 15 },
+      base: { hp: 1180, atk: 72, def: 90, spd: 92, crit: 8 },
       lore: 'He knows exactly where mail is weakest, because he made most of it.',
       passive: { id: 'tempered', name: 'Tempered', desc: 'Brand\'s Defense cannot be lowered.' },
       skills: [
@@ -110,8 +112,8 @@
         S('brand2', 'Sunder', 'execute', 3, 'melee', 'enemy', 'A crushing blow that always lowers the enemy\'s Defense for 2 turns.', [{ k: 'dmg', m: 1.55, scale: 'def' }, { k: 'debuff', id: 'defDown', turns: 2, chance: 1 }]),
         S('brand3', 'Temper Steel', 'guard', 5, 'support', 'allies', 'Raises every ally\'s Defense for 2 turns and gives each a small Shield.', [{ k: 'buff', id: 'defUp', turns: 2, to: 'allies' }, { k: 'buff', id: 'shield', turns: 2, to: 'allies', pctHp: 0.08 }])
       ] },
-    ulf: { id: 'ulf', name: 'Ulf', title: 'Berserker', age: 'viking', role: 'attack', rarity: 'epic',
-      base: { hp: 1000, atk: 116, def: 46, spd: 104, crit: 14 }, recruit: { cost: 35, need: 1 },
+    ulf: { id: 'ulf', name: 'Ulf', title: 'Berserker', age: 'viking', role: 'attack', rarity: 'epic', starter: true,
+      base: { hp: 1000, atk: 116, def: 46, spd: 104, crit: 14 },
       lore: 'He wears the bear\'s skin and, when the horns sound, the bear\'s temper.',
       passive: { id: 'rage', name: 'Bear\'s Rage', desc: 'Ulf deals 4% more damage for every 10% of health he is missing.', per: 0.04 },
       skills: [
@@ -120,7 +122,7 @@
         S('ulf3', 'Reaver\'s Leap', 'execute', 4, 'melee', 'enemy', 'A killing blow: 50% more damage to enemies below half health, and Ulf heals for 30% of the damage.', [{ k: 'dmg', m: 2.4, low: 0.5, steal: 0.3 }])
       ] },
     runa: { id: 'runa', name: 'Runa', title: 'Seeress', age: 'viking', role: 'support', rarity: 'epic',
-      base: { hp: 990, atk: 88, def: 56, spd: 110, crit: 8 }, recruit: { cost: 35, need: 1 },
+      base: { hp: 990, atk: 88, def: 56, spd: 110, crit: 8 },
       lore: 'She carries an iron staff and answers questions nobody has asked yet.',
       passive: { id: 'foresight', name: 'Foresight', desc: 'With Runa on the team, every ally starts the fight 20% closer to their first turn.', tm: 0.2 },
       skills: [
@@ -128,8 +130,8 @@
         S('runa2', 'Doom-Sight', 'rune', 4, 'magic', 'all', 'Lowers the Attack of every enemy for 2 turns (80% chance each) and pushes back their next turn.', [{ k: 'dmg', m: 0.5 }, { k: 'debuff', id: 'atkDown', turns: 2, chance: 0.8 }, { k: 'tm', v: -0.2, to: 'all' }]),
         S('runa3', 'Weave Fate', 'storm', 5, 'support', 'allies', 'Heals every ally a little and brings all their next turns closer.', [{ k: 'heal', pct: 0.08, to: 'allies' }, { k: 'tm', v: 0.25, to: 'allies' }])
       ] },
-    hrafn: { id: 'hrafn', name: 'Jarl Hrafn', title: 'Jarl', age: 'viking', role: 'attack', rarity: 'legendary',
-      base: { hp: 1040, atk: 112, def: 62, spd: 103, crit: 12 }, recruit: { cost: 70, need: 3 },
+    hrafn: { id: 'hrafn', name: 'Jarl Hrafn', title: 'Jarl', age: 'viking', role: 'attack', rarity: 'legendary', starter: true,
+      base: { hp: 1040, atk: 112, def: 62, spd: 103, crit: 12 },
       lore: 'Lord of a hundred oars. Men follow him because he has never asked them to go first.',
       passive: { id: 'aura', name: 'Raven Lord', desc: 'With the Jarl on the team, every ally has 10% more Attack.', atk: 0.1 },
       skills: [
@@ -139,7 +141,9 @@
       ] }
   };
   D.heroOrder = ['ketil', 'ylva', 'torvald', 'eira', 'sigrid', 'hallvard', 'brand', 'ulf', 'runa', 'hrafn'];
-  D.starters = ['torvald', 'ketil', 'ylva', 'eira'];
+  /* The starter team: 1 Legendary, 1 Epic and 2 Rares (from the design). Which heroes fill it is a stand-in. */
+  D.starters = ['hrafn', 'ulf', 'torvald', 'eira'];
+  D.heroRarities = ['rare', 'epic', 'legendary'];
 
   /* ---------- Enemies: the Unwritten (histories that never happened) ---------- */
   var KIND = {
@@ -329,7 +333,61 @@
   D.gearCost = function (tier, rarity, lvl) { return Math.round(30 * (0.6 + 0.4 * tier) * D.rarity[rarity].gear * Math.pow(lvl + 1, 1.35) / 5) * 5; };
   D.sellValue = function (tier, rarity, lvl) { return Math.round(40 * tier * D.rarity[rarity].gear * (1 + 0.5 * lvl)); };
   D.accountXpFor = function (lvl) { return Math.round(90 * Math.pow(lvl, 1.45)); };
-  D.horns = { start: 6, firstClear: 2, firstClearBoss: 4, threeStars: 1, accountLevel: 1 };
+  /* ---------- Summoning ----------
+     The rules follow the game's design:
+       - Every hero in the world is held in one place, and materials bring them back.
+       - Base material sets how many heroes come. Rarity material raises the rarity. Age material raises the chance of
+         the Age you pick, 75% at most, and that chance climbs after each miss.
+       - The Sigil (a working name): very hard to get. It guarantees the Age you pick and gives 75% Epic, 25% Legendary.
+         Each miss raises the Legendary chance and a Legendary resets it. It can be used only when every material is
+         filled to the top, it then overrides the rarity material, and it covers the whole summon.
+       - A duplicate ranks up the hero you have, or breaks down into a material.
+       - "New heroes first" is a switch the player turns on or off.
+     Every NUMBER here is a stand-in for testing. "(design)" marks one that the design names; "(proposed)" marks one
+     that was put forward for testing and never confirmed; the rest are placeholders. The testing tools in the game
+     can change each of them without a new build. The full account is in the README of the game's own repository. */
+  D.summon = {
+    maxHeroes: 3,                                   /* heroes in one summon with the base material full (proposed) */
+    basePerHero: 2,                                 /* base material used for each hero */
+    gauge: 10,                                      /* the most rarity or Age material one summon holds */
+    oddsEmpty: { epic: 0.20, legendary: 0.02 },     /* no rarity material loaded; the rest are Rare */
+    oddsFull:  { epic: 0.94, legendary: 0.06 },     /* rarity material full: at least an Epic is certain */
+    ageCap: 0.75,                                   /* (design) */
+    resonance: { start: 0.50, step: 0.05 },         /* (proposed) waits for a second Age */
+    sigil: { start: 0.25, step: 0.15, need: 1 },    /* 25% is (design); +15 points after each miss is (proposed); need = Sigils used by one summon */
+    rankMax: 5, rankBonus: 0.05,                    /* each rank: +5% Health, Attack and Defense */
+    remnants: { rare: 2, epic: 6, legendary: 20 },  /* from breaking down one spare copy */
+    trade: { base: 4, rarity: 2 }                   /* Remnants needed for one of each */
+  };
+  /* The names are working names. */
+  D.mats = {
+    base:    { name: 'Base material',   short: 'Base',     icon: 'mat_base',   desc: 'Sets how many heroes a summon brings.' },
+    rarity:  { name: 'Rarity material', short: 'Rarity',   icon: 'mat_rarity', desc: 'Raises the chance of Epic and Legendary heroes. A full load makes every hero at least Epic.' },
+    age:     { name: 'Age material',    short: 'Age',      icon: 'mat_age',    desc: 'Raises the chance of heroes from the Age you pick, 75% at most. It has nothing to choose between until a second Age opens.' },
+    sigil:   { name: 'Sigil',           short: 'Sigil',    icon: 'sigil',      desc: 'The rarest material. Every hero in the summon is Epic or Legendary, and each miss raises the Legendary chance.' },
+    remnant: { name: 'Remnants',        short: 'Remnants', icon: 'remnant',    desc: 'Left over when a spare copy of a hero is broken down. Trade them for summoning materials.' }
+  };
+  D.matOrder = ['base', 'rarity', 'age', 'sigil', 'remnant'];
+  /* What fights pay towards summoning. All stand-ins. */
+  D.rewards = {
+    start: { base: 6, rarity: 5 },
+    firstClear: { base: 1 }, firstClearBoss: { base: 2, rarity: 2 }, chapterBoss: { sigil: 1 },
+    threeStars: { rarity: 1 }, accountLevel: { rarity: 2 }
+  };
+  /* The numbers a tester can change from the Testing screen: [path in D.summon, label, lowest, highest, shown as a percentage]. */
+  D.knobs = [
+    ['maxHeroes', 'Heroes in one full summon', 1, 5, false],
+    ['basePerHero', 'Base material for each hero', 1, 5, false],
+    ['oddsEmpty.epic', 'Epic chance, no rarity material', 0, 100, true],
+    ['oddsEmpty.legendary', 'Legendary chance, no rarity material', 0, 100, true],
+    ['oddsFull.epic', 'Epic chance, rarity material full', 0, 100, true],
+    ['oddsFull.legendary', 'Legendary chance, rarity material full', 0, 100, true],
+    ['sigil.start', 'Sigil: Legendary chance to begin with', 0, 100, true],
+    ['sigil.step', 'Sigil: added after each miss', 0, 100, true],
+    ['sigil.need', 'Sigils used by one summon', 1, 5, false],
+    ['rankBonus', 'Strength added by each rank', 0, 50, true]
+  ];
+  D.summonDefaults = JSON.parse(JSON.stringify(D.summon));
 
   /* ---------- Profile borders ---------- */
   D.borders = [

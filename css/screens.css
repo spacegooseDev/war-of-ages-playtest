@@ -62,11 +62,50 @@ canvas.figure { display: block; margin: 0 auto; max-width: 100%; }
 .res-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 6px; }
 .res-rewards .rew { margin-top: 3px; font-size: 16px; }
 
-/* ---------- Recruit ---------- */
-.recruit-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
-.recruit-row { display: flex; gap: 10px; align-items: stretch; } .recruit-row.owned { opacity: 0.62; }
-.recruit-row.rare { border-color: rgba(91,155,230,0.55); } .recruit-row.epic { border-color: rgba(176,116,234,0.6); } .recruit-row.legendary { border-color: rgba(240,191,85,0.7); box-shadow: 0 0 14px rgba(240,191,85,0.18), 0 6px 16px rgba(0,0,0,0.45); }
-.rr-pic { width: 92px; flex: 0 0 auto; } .rr-info .nm { font-size: 17px; } .rr-act { margin-top: 7px; }
+/* ---------- Summon ---------- */
+.su-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.su-recipe { padding: 12px; }
+.su-row { padding: 10px 0; border-top: 1px solid rgba(255,255,255,0.07); } .su-row.off { opacity: 0.55; }
+.su-row-head { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 8px; } .su-row.off .su-row-head { margin-bottom: 0; }
+.su-pips { display: flex; gap: 8px; }
+.su-pip { flex: 1 1 0; min-height: 50px; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 8px; border: 1px solid #05070a; background: rgba(20,26,34,0.9); color: var(--dim); cursor: pointer; box-shadow: 0 1px 0 rgba(255,255,255,0.07) inset; }
+.su-pip b { font-family: var(--head); font-size: 19px; line-height: 1; color: var(--bone); } .su-pip span { font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; }
+.su-pip.on { background: linear-gradient(180deg, #f1d589, #c5923a); color: #3a2707; box-shadow: 0 0 12px rgba(215,164,64,0.3); } .su-pip.on b { color: #2a1c05; }
+.su-pip.short:not(.on) { opacity: 0.45; }
+.su-gauge { display: flex; gap: 4px; }
+.su-seg { flex: 1 1 0; height: 34px; padding: 0; border-radius: 5px; border: 1px solid rgba(176,116,234,0.42); background: rgba(34,26,48,0.9); cursor: pointer; box-shadow: 0 1px 0 rgba(255,255,255,0.06) inset; }
+.su-seg.on { background: linear-gradient(180deg, #d9b3ff, #8c46c0); box-shadow: 0 0 9px rgba(176,116,234,0.5); }
+.su-seg.short:not(.on) { opacity: 0.4; }
+.su-odds { margin-top: 2px; padding: 10px; border-radius: 8px; background: rgba(6,9,13,0.6); border: 1px solid rgba(215,164,64,0.28); }
+.su-odds .tag { font-size: 13.5px; padding: 3px 10px; }
+.su-switch { display: flex; align-items: center; gap: 10px; padding: 10px 0 2px; }
+.su-go { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+.su-cost { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.su-mat { display: inline-flex; align-items: center; gap: 3px; } .su-mat b { color: var(--bone); }
+.su-pool-head { display: flex; align-items: center; gap: 8px; margin: 2px 0 7px; }
+.su-matrow { display: flex; align-items: flex-start; gap: 10px; padding: 7px 0; border-top: 1px solid rgba(255,255,255,0.07); } .su-matrow:first-child { border-top: 0; padding-top: 0; }
+.su-reveal { text-align: center; overflow-x: hidden; overflow-y: auto; }
+.su-reveal.legendary { box-shadow: 0 0 0 1px rgba(240,191,85,0.7), 0 0 44px rgba(240,191,85,0.35), 0 18px 40px rgba(0,0,0,0.6); }
+.su-reveal.epic { box-shadow: 0 0 0 1px rgba(176,116,234,0.6), 0 0 34px rgba(176,116,234,0.28), 0 18px 40px rgba(0,0,0,0.6); }
+.su-got-row { display: flex; justify-content: center; gap: 8px; margin: 10px 0 0; }
+.su-got { flex: 0 1 auto; min-width: 0; padding: 6px 4px 8px; border-radius: 9px; border: 2px solid var(--rare); background: rgba(8,11,16,0.75); animation: sugot 0.55s backwards; }
+.su-got .nm { font-family: var(--head); font-weight: 700; font-size: 13.5px; margin: 2px 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.su-got .tiny { margin-top: 4px; }
+.su-got-art { border-radius: 7px; overflow: hidden; background: radial-gradient(ellipse at 50% 80%, rgba(91,155,230,0.45), rgba(0,0,0,0) 65%); } .su-got-art canvas { display: block; margin: 0 auto; max-width: 100%; }
+.su-got.epic { border-color: var(--epic); box-shadow: 0 0 16px rgba(176,116,234,0.4); } .su-got.epic .su-got-art { background: radial-gradient(ellipse at 50% 80%, rgba(176,116,234,0.5), rgba(0,0,0,0) 65%); }
+.su-got.legendary { border-color: var(--legendary); box-shadow: 0 0 22px rgba(240,191,85,0.55); } .su-got.legendary .su-got-art { background: radial-gradient(ellipse at 50% 80%, rgba(240,191,85,0.55), rgba(0,0,0,0) 65%); }
+@keyframes sugot { 0% { opacity: 0; transform: scale(0.6) translateY(18px); filter: brightness(3); } 60% { opacity: 1; transform: scale(1.06); filter: brightness(1.5); } 100% { transform: none; filter: none; } }
+/* Rank (hero page and cards) */
+.rank-box { margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.08); }
+.rank-pips { display: flex; gap: 4px; } .rank-pips i { width: 11px; height: 11px; transform: rotate(45deg); border-radius: 2px; background: rgba(255,255,255,0.12); border: 1px solid rgba(0,0,0,0.6); } .rank-pips i.on { background: linear-gradient(135deg, #fff3c4, #d7a440); box-shadow: 0 0 6px rgba(240,191,85,0.6); }
+.hero-card .rk { position: absolute; top: 26px; right: 4px; padding: 0 5px; border-radius: 8px; font-size: 10px; font-weight: 700; letter-spacing: 0.04em; color: var(--gold2); background: rgba(4,6,9,0.82); border: 1px solid rgba(240,191,85,0.5); }
+/* Testing tools */
+.camp-tools { display: flex; justify-content: center; margin-top: 8px; }
+.su-knob { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px solid rgba(255,255,255,0.07); font-size: 14.5px; } .su-knob.changed .su-num { border-color: var(--gold); color: var(--gold2); }
+input.su-num { width: 74px; flex: 0 0 auto; padding: 7px 8px; border-radius: 7px; border: 1px solid #000; background: #0a0d12; color: var(--bone); font: inherit; font-size: 16px; text-align: right; -webkit-user-select: text; user-select: text; }
+.su-unit { width: 14px; flex: 0 0 auto; }
+.su-try { margin-top: 10px; padding: 10px; border-radius: 8px; background: rgba(6,9,13,0.6); border: 1px solid rgba(215,164,64,0.28); }
+/* ---------- A hero revealed (kept for single reveals) ---------- */
 .reveal { text-align: center; overflow: hidden; } .reveal-art { margin: -4px auto 4px; border-radius: 8px; background: radial-gradient(ellipse at 50% 78%, rgba(240,191,85,0.38), rgba(0,0,0,0) 62%); animation: popin 0.5s; }
 .reveal.rare .reveal-art { background: radial-gradient(ellipse at 50% 78%, rgba(91,155,230,0.42), rgba(0,0,0,0) 62%); } .reveal.epic .reveal-art { background: radial-gradient(ellipse at 50% 78%, rgba(176,116,234,0.45), rgba(0,0,0,0) 62%); }
 
