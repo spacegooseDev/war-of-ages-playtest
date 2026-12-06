@@ -1,0 +1,249 @@
+/* War of Ages web tester: shared pieces of the interface (buttons, cards, pop-ups, the top bar, moving between screens). */
+(function () {
+  'use strict';
+  var W = window.WOA, D = W.D, S = W.State;
+  var UI = W.UI = { screens: {}, cur: null };
+  function $(id) { return document.getElementById(id); }
+  UI.$ = $;
+
+  /* h('div.panel.wood', { onclick: fn, text: '...' }, child, child...) builds an element. */
+  function add(el, kid) {
+    if (kid == null || kid === false || kid === true) return;
+    if (Array.isArray(kid)) { for (var i = 0; i < kid.length; i++) add(el, kid[i]); return; }
+    el.appendChild(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  }
+  function h(spec, attrs) {
+    var parts = spec.split('.'), el = document.createElement(parts[0] || 'div'), i = 1;
+    if (parts.length > 1) el.className = parts.slice(1).join(' ');
+    if (attrs && typeof attrs === 'object' && !attrs.nodeType && !Array.isArray(attrs)) {
+      for (var k in attrs) {
+        var v = attrs[k];
+        if (v == null || v === false) continue;
+        if (k.slice(0, 2) === 'on') el.addEventListener(k.slice(2), v);
+        else if (k === 'style') el.style.cssText = v;
+        else if (k === 'text') el.textContent = v;
+        else if (k === 'cls') el.className += ' ' + v;
+        else el.setAttribute(k, v === true ? '' : v);
+      }
+      i = 2;
+    }
+    for (; i < arguments.length; i++) add(el, arguments[i]);
+    return el;
+  }
+  UI.h = h; UI.add = add;
+
+  /* ---------- Sound ---------- */
+  UI.sfx = function (name, opts) { try { if (W.Sfx) W.Sfx.play(name, opts); } catch (e) {} };
+  UI.music = function (mode) { try { if (W.Sfx) W.Sfx.music(mode); } catch (e) {} };
+  UI.applySound = function () {
+    try { if (!W.Sfx) return; var s = S.d.settings; W.Sfx.setVolume(s.sfx, s.music); W.Sfx.setMuted(!!s.muted); } catch (e) {}
+  };
+
+  /* ---------- Pictures ---------- */
+  UI.icon = function (name, size, opts) {
+    var img = h('img.ic', { width: size, height: size, alt: '', draggable: 'false' });
+    try { if (W.Icons) img.src = W.Icons.url(name, size, opts); } catch (e) {}
+    return img;
+  };
+  UI.unitDef = function (id) { return D.heroes[id] || D.enemies[id] || null; };
+  UI.unitColor = function (id) {
+    try { if (W.Units && W.Units.has(id)) { var a = W.Units.info(id).accent; if (a) return a; } } catch (e) {}
+    var d = D.heroes[id]; if (d) return D.rarity[d.rarity].color;
+    return id.indexOf('frost') === 0 || id === 'frost_jarl' ? '#7fb9cf' : (id.indexOf('ash') === 0 || id === 'cinder_witch' || id === 'feast_warden' || id === 'unwritten_king') ? '#d0703a' : '#5fa08d';
+  };
+  function plainPortrait(ctx, id, w, hh) {
+    var col = UI.unitColor(id), g = ctx.createLinearGradient(0, 0, 0, hh), def = UI.unitDef(id);
+    g.addColorStop(0, '#2a3340'); g.addColorStop(1, '#0d1117'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, hh);
+    ctx.fillStyle = col; ctx.globalAlpha = 0.85;
+    ctx.beginPath(); ctx.arc(w / 2, hh * 0.40, w * 0.20, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(w * 0.14, hh); ctx.quadraticCurveTo(w * 0.16, hh * 0.62, w / 2, hh * 0.62); ctx.quadraticCurveTo(w * 0.84, hh * 0.62, w * 0.86, hh); ctx.fill();
+    ctx.globalAlpha = 1; ctx.fillStyle = 'rgba(8,10,14,0.75)'; ctx.font = '700 ' + Math.round(w * 0.24) + 'px Cinzel, Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(def ? def.name.replace(/^The /, '').charAt(0) : '?', w / 2, hh * 0.41);
+  }
+  var pcache = {};
+  function portrait(id, w, hh) {
+    var key = id + '|' + w + '|' + hh; if (pcache[key]) return pcache[key];
+    var dpr = W.DPR || 1, c = document.createElement('canvas'); c.width = Math.round(w * dpr); c.height = Math.round(hh * dpr);
+    var ctx = c.getContext('2d'), ok = false; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    try { if (W.Units && W.Units.has(id)) { W.Units.portrait(ctx, id, 0, 0, w, hh); ok = true; } } catch (e) { ok = false; }
+    if (!ok) { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); plainPortrait(ctx, id, w, hh); }
+    else { try { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.38; ctx.drawImage(c, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; } catch (e) {} }   /* lift the dusk-lit faces so they read at small sizes */
+    var u = ''; try { u = c.toDataURL('image/png'); } catch (e) {}
+    return (pcache[key] = u);
+  }
+  UI.portraitUrl = function (id) { return portrait(id, 144, 180); };   /* tall card picture */
+  UI.faceUrl = function (id) { return portrait(id, 88, 88); };         /* square face */
+  UI.face = function (id, size, cls) { return h('img.face' + (cls ? '.' + cls : ''), { src: UI.faceUrl(id), width: size, height: size, alt: '', draggable: 'false' }); };
+  UI.avatar = function (size, avatarId, borderId) {
+    var p = S.d.profile, el = h('div.avatar', { style: 'width:' + size + 'px;height:' + size + 'px' });
+    el.appendChild(h('img.face', { src: UI.faceUrl(avatarId || p.avatar), alt: '' }));
+    var u = ''; try { if (W.Borders) u = W.Borders.url(borderId || p.border, Math.max(48, size)); } catch (e) {}
+    if (u) el.appendChild(h('img.frame', { src: u, alt: '' })); else el.style.outline = '2px solid #8a5f17';
+    return el;
+  };
+
+  /* ---------- Small pieces ---------- */
+  UI.bar = function (frac, cls) { return h('div.bar' + (cls ? '.' + cls : ''), null, h('i', { style: 'width:' + Math.round(W.clamp(frac, 0, 1) * 100) + '%' })); };
+  UI.chip = function (icon, text, onclick) { return h('div.chip', { onclick: onclick }, UI.icon(icon, 22), h('span', { text: text })); };
+  UI.stars = function (n, size) { var s = h('span.stars'); for (var i = 0; i < 3; i++) s.appendChild(UI.icon(i < n ? 'star' : 'star_empty', size || 16)); return s; };
+  UI.tag = function (text, cls) { return h('span.tag' + (cls ? '.' + cls : ''), { text: text }); };
+  UI.rarityTag = function (r) { return UI.tag(D.rarity[r].name, r); };
+  UI.roleName = function (role) { return role === 'attack' ? 'Attack' : role === 'defense' ? 'Defense' : 'Support'; };
+  UI.roleIcon = function (role) { return role === 'attack' ? 'atk' : role === 'defense' ? 'def' : 'heal'; };
+  UI.statText = function (stat, v) { return (D.statIsPct[stat] ? '+' + v + '%' : '+' + W.fmt(v)) + ' ' + D.statNames[stat]; };
+  UI.titleBar = function (text, right) { return h('div.title-bar', null, h('h2', { text: text }), right || null); };
+  /* A button. opts: { icon, cost: {icon, n}, off: true, why: 'reason shown when tapped while off', sound } */
+  UI.btn = function (label, cls, onclick, opts) {
+    opts = opts || {};
+    var b = h('button.btn' + (cls ? '.' + cls.split(' ').join('.') : ''), { type: 'button' });
+    if (opts.icon) b.appendChild(UI.icon(opts.icon, opts.iconSize || 20));
+    if (label) b.appendChild(h('span', { text: label }));
+    if (opts.cost) b.appendChild(h('span.cost', null, UI.icon(opts.cost.icon, 18), String(W.fmt(opts.cost.n))));
+    if (opts.off) b.className += ' off';
+    b.addEventListener('click', function (e) {
+      e.stopPropagation();
+      if (opts.off) { UI.sfx('ui_error'); if (opts.why) UI.toast(opts.why, true); return; }
+      UI.sfx(opts.sound || 'ui_tap'); if (onclick) onclick(e);
+    });
+    return b;
+  };
+
+  /* ---------- Cards ---------- */
+  UI.heroCard = function (id, o) {
+    o = o || {};
+    var d = UI.unitDef(id), isHero = !!D.heroes[id], rar = isHero ? d.rarity : (d.boss ? 'epic' : 'common');
+    var c = h('div.card.hero-card.' + rar + (o.locked ? '.locked' : '') + (o.sel ? '.sel' : ''), { onclick: o.onclick ? function () { UI.sfx('ui_tap'); o.onclick(id); } : null });
+    c.appendChild(h('img.portrait', { src: UI.portraitUrl(id), alt: '', draggable: 'false' }));
+    if (o.level) c.appendChild(h('div.lv', { text: 'Lv ' + o.level }));
+    if (isHero) c.appendChild(h('div.role', null, UI.icon(UI.roleIcon(d.role), 18)));
+    else if (d.boss) c.appendChild(h('div.role', null, UI.icon(d.kind === 'bigboss' ? 'crown' : 'skull', 18)));
+    var foot = h('div.foot', null, h('div.nm', { text: o.name || d.name }));
+    if (o.sub) foot.appendChild(h('div.tiny.dim', { text: o.sub }));
+    c.appendChild(foot);
+    if (o.mark) c.appendChild(h('div.mark', null, UI.icon(o.mark, 34)));
+    return c;
+  };
+  UI.itemIcon = function (it) {
+    if (it.slot !== 'weapon') return D.slots[it.slot].icon;
+    return ['weapon_axe', 'weapon_spear', 'weapon_sword', 'weapon_axe', 'weapon_sword', 'weapon_sword'][it.tier - 1] || 'weapon_axe';
+  };
+  UI.itemCard = function (it, o) {
+    o = o || {};
+    if (!it) { return h('div.card.item-card.empty', { onclick: o.onclick ? function () { UI.sfx('ui_tap'); o.onclick(); } : null }, UI.icon(D.slots[o.slot].icon, o.size || 40, { dim: 0.6 })); }
+    var c = h('div.card.item-card.' + it.rarity + (o.sel ? '.sel' : ''), { onclick: o.onclick ? function () { UI.sfx('ui_tap'); o.onclick(it); } : null });
+    c.appendChild(UI.icon(UI.itemIcon(it), o.size || 40));
+    c.appendChild(h('div.set', null, UI.icon(D.sets[it.set].icon, 18)));
+    c.appendChild(h('div.tier', { text: 'T' + it.tier }));
+    if (it.lvl) c.appendChild(h('div.plus', { text: '+' + it.lvl }));
+    if (it.on && o.who !== false) c.appendChild(h('div.who', null, h('img', { src: UI.faceUrl(it.on), alt: '' })));
+    if (it.fresh && !it.on) c.appendChild(h('div.new', { text: 'NEW' }));
+    return c;
+  };
+
+  /* ---------- Toasts and pop-ups ---------- */
+  UI.toast = function (text, bad) {
+    var t = h('div.toast' + (bad ? '.bad' : ''), { text: text }), r = $('toast-root');
+    while (r.children.length > 2) r.removeChild(r.firstChild);
+    r.appendChild(t); setTimeout(function () { if (t.parentNode) t.parentNode.removeChild(t); }, 2700);
+  };
+  /* UI.modal({ title, body, actions: [button...], wide, sticky, cls, onclose }) -> { close, el, body } */
+  UI.modal = function (o) {
+    var root = $('modal-root'), box = h('div.modal.panel' + (o.wide ? '.wide' : '') + (o.cls ? '.' + o.cls : ''));
+    var back = h('div.modal-back', null, box), closed = false;
+    function close() { if (closed) return; closed = true; if (back.parentNode) back.parentNode.removeChild(back); if (o.onclose) o.onclose(); }
+    back.addEventListener('click', function (e) { if (e.target === back && !o.sticky) { UI.sfx('ui_back'); close(); } });
+    if (!o.sticky) box.appendChild(h('button.btn.dark.iconbtn.modal-x', { type: 'button', onclick: function () { UI.sfx('ui_back'); close(); } }, UI.icon('close', 18)));
+    if (o.title) box.appendChild(h('h2', { text: o.title }));
+    var body = h('div.modal-body'); add(body, o.body); box.appendChild(body);
+    if (o.actions && o.actions.length) box.appendChild(h('div.actions', null, o.actions));
+    root.appendChild(back);
+    return { close: close, el: box, body: body };
+  };
+  UI.confirm = function (title, text, yes, cb, danger) {
+    var m = UI.modal({ title: title, body: h('p.center', { text: text, style: 'text-align:center' }), actions: [
+      UI.btn('Cancel', 'dark', function () { m.close(); }, { sound: 'ui_back' }),
+      UI.btn(yes, danger ? 'red' : 'gold', function () { m.close(); cb(); }) ] });
+    return m;
+  };
+  UI.closeModals = function () { $('modal-root').textContent = ''; };
+
+  /* ---------- Top bar and bottom bar ---------- */
+  UI.top = function () {
+    var t = $('top'); t.textContent = '';
+    var d = S.d;
+    t.appendChild(h('div.profile-chip', { onclick: function () { UI.sfx('ui_tap'); UI.go('profile'); } },
+      UI.avatar(42),
+      h('div', { style: 'min-width:0' }, h('div.nm', { text: d.profile.name }),
+        h('div.row', { style: 'gap:6px' }, h('span.tiny.gold', { text: 'Lv ' + d.account.lvl }), UI.bar(S.accountProgress(), 'xp')))));
+    t.appendChild(h('div.grow'));
+    t.appendChild(UI.chip('silver', W.fmt(d.silver), function () { UI.toast('Silver: win fights and sell gear. It trains heroes and upgrades gear.'); }));
+    t.appendChild(UI.chip('horn', String(d.horns), function () { UI.sfx('ui_tap'); UI.go('recruit'); }));
+    t.appendChild(h('button.btn.dark.iconbtn', { type: 'button', onclick: function () { UI.sfx('ui_open'); UI.go('settings'); } }, UI.icon('cog', 22)));
+  };
+  var NAV = [['camp', 'home', 'Camp'], ['campaign', 'campaign', 'Campaign'], ['heroes', 'heroes', 'Heroes'], ['gear', 'chest', 'Gear'], ['recruit', 'recruit', 'Recruit']];
+  UI.canRecruit = function () { return D.heroOrder.some(function (id) { return S.recruitInfo(id).ok; }); };
+  UI.nav = function (on) {
+    var n = $('nav'); n.textContent = '';
+    NAV.forEach(function (it) {
+      var b = h('button.navbtn' + (it[0] === on ? '.on' : ''), { type: 'button', onclick: function () { if (UI.cur && UI.cur.name === it[0]) return; UI.sfx('tab'); UI.go(it[0]); } }, UI.icon(it[1], 28), h('span', { text: it[2] }));
+      if (it[0] === 'recruit' && UI.canRecruit()) b.appendChild(h('i.dot'));
+      if (it[0] === 'gear' && S.d.items.some(function (x) { return x.fresh && !x.on; })) b.appendChild(h('i.dot'));
+      n.appendChild(b);
+    });
+  };
+
+  /* ---------- Moving between screens ---------- */
+  UI.screen = function (name, def) { UI.screens[name] = def; };
+  function render(reset) {
+    var def = UI.screens[UI.cur.name], sc = $('screen'), y = sc.scrollTop, app = $('app');
+    app.classList.toggle('full', !!def.full);
+    app.classList.toggle('shaded', def.shade !== false && !def.full);
+    sc.textContent = '';
+    var page = h('div.page.pg-' + UI.cur.name);
+    sc.appendChild(page);
+    UI.top(); UI.nav(def.nav || UI.cur.name);
+    def.render(page, UI.cur.params);
+    sc.scrollTop = reset ? 0 : y;
+  }
+  UI.go = function (name, params) {
+    var def = UI.screens[name]; if (!def) { console.warn('no screen', name); return; }
+    if (UI.cur && UI.screens[UI.cur.name].leave) { try { UI.screens[UI.cur.name].leave(); } catch (e) {} }
+    UI.prev = UI.cur; UI.cur = { name: name, params: params || {} };
+    render(true);
+  };
+  UI.refresh = function () { if (UI.cur) render(false); };
+
+  /* ---------- The camp scene behind the menus ---------- */
+  var bg = { on: true, last: 0, w: 0, h: 0 };
+  UI.bgPause = function (flag) { bg.on = !flag; };
+  function bgFrame(ts) {
+    requestAnimationFrame(bgFrame);
+    if (!bg.on || document.hidden || !W.Scenes) return;
+    var shaded = $('app').classList.contains('shaded');
+    if (ts - bg.last < (shaded ? 900 : 42)) return;
+    bg.last = ts;
+    var c = $('bg'), w = c.clientWidth, hh = c.clientHeight, dpr = W.DPR || 1;
+    if (!w || !hh) return;
+    if (bg.w !== w || bg.h !== hh) { bg.w = w; bg.h = hh; c.width = Math.round(w * dpr); c.height = Math.round(hh * dpr); }
+    var ctx = c.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    try { W.Scenes.draw(ctx, 'camp', w, hh, ts / 1000); W.Scenes.drawFront(ctx, 'camp', w, hh, ts / 1000); } catch (e) {}
+  }
+  UI.startBackground = function () { requestAnimationFrame(bgFrame); };
+
+  /* A canvas that shows one fighter standing, breathing. Returns the element; stops by itself when removed from the page. */
+  UI.figure = function (id, w, hh) {
+    var dpr = W.DPR || 1, c = h('canvas.figure', { width: Math.round(w * dpr), height: Math.round(hh * dpr), style: 'width:' + w + 'px;height:' + hh + 'px' });
+    var ctx = c.getContext('2d'), t0 = performance.now(), seen = false;
+    function frame(ts) {
+      if (!c.isConnected) { if (seen) return; } else seen = true;
+      requestAnimationFrame(frame);
+      if (!c.isConnected || document.hidden) return;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, hh);
+      var time = (ts - t0) / 1000, scale = 1;
+      try { if (W.Units && W.Units.has(id)) { scale = W.Units.info(id).heightScale || 1; W.Units.draw(ctx, id, { x: w / 2, y: hh * 0.93, h: hh * 0.70 / Math.max(1, scale), facing: 1, pose: 'idle', t: time, time: time }); return; } } catch (e) {}
+      ctx.save(); ctx.translate(w * 0.14, hh * 0.1); plainPortrait(ctx, id, w * 0.72, hh * 0.86); ctx.restore();
+    }
+    requestAnimationFrame(frame);
+    return c;
+  };
+})();

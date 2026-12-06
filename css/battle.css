@@ -1,0 +1,38 @@
+/* War of Ages web tester: the fight screen. */
+#app.full #screen > .page { height: 100%; max-width: none; }
+.bt { position: relative; height: 100%; display: flex; flex-direction: column; background: #05070a; overflow: hidden; }
+.bt-stage { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; }
+.bt-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: pointer; }
+.bt-top { position: absolute; left: 0; right: 0; top: 0; padding: calc(7px + var(--safe-t)) 8px 14px; display: flex; align-items: center; gap: 7px; background: linear-gradient(180deg, rgba(0,0,0,0.72), rgba(0,0,0,0)); z-index: 3; }
+.bt-top .iconbtn { width: 36px; height: 36px; min-height: 36px; }
+.bt-title { min-width: 0; text-shadow: 0 1px 3px #000; } .bt-wave { font-family: var(--head); font-weight: 700; letter-spacing: 0.06em; color: var(--gold2); font-size: 15px; }
+.bt-title .tiny { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bt-speed span { font-family: var(--body); font-size: 15px; letter-spacing: 0; }
+.bt-turns { position: absolute; top: calc(54px + var(--safe-t)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; z-index: 2; pointer-events: none; }
+.bt-turn { width: 30px; height: 30px; border-radius: 5px; overflow: hidden; border: 2px solid #4f8fd8; box-shadow: 0 2px 5px rgba(0,0,0,0.7); opacity: 0.92; } .bt-turn img { width: 100%; height: 100%; border: 0; border-radius: 0; box-shadow: none; }
+.bt-turn.enemy { border-color: #c2473b; } .bt-turn.now { width: 40px; height: 40px; border-color: var(--gold2); box-shadow: 0 0 10px rgba(244,214,132,0.7); opacity: 1; margin-right: 4px; }
+.bt-banner { position: absolute; left: 0; right: 0; top: 30%; text-align: center; pointer-events: none; z-index: 2; }
+.bt-banner-in { display: inline-block; padding: 8px 34px; animation: wavebanner 1.5s forwards; background: linear-gradient(90deg, rgba(0,0,0,0), rgba(0,0,0,0.72) 20%, rgba(0,0,0,0.72) 80%, rgba(0,0,0,0)); }
+.bt-banner-in .big { font-family: var(--head); font-weight: 900; font-size: clamp(22px, 6vw, 36px); letter-spacing: 0.1em; text-transform: uppercase; color: var(--gold2); text-shadow: 0 3px 8px #000; }
+.bt-banner-in .small { font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--bone); }
+@keyframes wavebanner { 0% { opacity: 0; transform: scale(1.25); } 14% { opacity: 1; transform: none; } 72% { opacity: 1; } 100% { opacity: 0; transform: translateY(-8px); } }
+.bt-bar { flex: 0 0 auto; display: grid; grid-template-columns: 1fr; gap: 6px; padding: 8px 12px calc(8px + var(--safe-b)); min-height: 172px; align-content: start;
+  background-color: #12161c; background-image: linear-gradient(180deg, rgba(18,23,31,0.72), rgba(7,9,13,0.88)), var(--tex-iron); border-top: 1px solid #000; box-shadow: 0 1px 0 rgba(255,255,255,0.08) inset, 0 -6px 16px rgba(0,0,0,0.6); z-index: 4; }
+.bt.ended .bt-bar, .bt.ended .bt-top, .bt.ended .bt-turns { visibility: hidden; }
+.bt-who { display: flex; align-items: center; gap: 9px; min-height: 40px; } .bt-who .nm { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.skills { display: flex; justify-content: center; gap: 16px; }
+.skill { position: relative; width: 64px; height: 64px; border-radius: 50%; padding: 0; display: flex; align-items: center; justify-content: center; cursor: pointer;
+  background: radial-gradient(circle at 40% 28%, #46525f, #0b0f15 76%); border: 3px solid #6a5324; box-shadow: 0 3px 8px rgba(0,0,0,0.7), 0 1px 0 rgba(255,255,255,0.18) inset; transition: transform 0.08s; }
+.skill:active { transform: scale(0.94); }
+.skill.on { border-color: var(--gold2); box-shadow: 0 0 0 2px rgba(244,214,132,0.35), 0 0 18px rgba(244,214,132,0.55), 0 3px 8px rgba(0,0,0,0.7); animation: pulse 1.3s infinite; }
+.skill.cd img, .skill.idle img { filter: grayscale(1) brightness(0.5); } .skill.idle { border-color: #3a4048; cursor: default; }
+.skill .cdn { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-family: var(--head); font-weight: 900; font-size: 26px; color: #fff; text-shadow: 0 2px 5px #000; }
+.skill .key { position: absolute; right: -3px; bottom: -3px; width: 18px; height: 18px; border-radius: 50%; font-size: 11px; font-weight: 700; display: none; align-items: center; justify-content: center; background: #0b0f15; border: 1px solid #6a5324; color: var(--dim); }
+@media (hover: hover) and (pointer: fine) { .skill .key { display: flex; } }
+.bt-desc { text-align: center; min-height: 38px; font-size: 14px; } .bt-desc .small { line-height: 1.25; }
+
+/* Wide or sideways screens: one row along the bottom. */
+@media (orientation: landscape) and (max-height: 620px), (min-width: 900px) {
+  .bt-bar { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.3fr); align-items: center; min-height: 86px; gap: 16px; padding-left: max(12px, env(safe-area-inset-left, 0px)); padding-right: max(12px, env(safe-area-inset-right, 0px)); }
+  .bt-desc { text-align: left; } .skill { width: 58px; height: 58px; } .skill img { width: 40px; height: 40px; }
+}
