@@ -1,6 +1,8 @@
 /* War of Ages web tester: the rules of Horde Defense. No drawing, so it also runs in Node for the balance checks.
-   A fight: heroes behind a gate, a horde walking down one road. Places on the road are (d, s): d is how far up the
-   road (0 the wall, 1 the far end), s is across it (-1 to 1). The fight moves in small steps of time. */
+   A fight: heroes behind a gate, a horde walking down one road. Spots on the road are (d, s): d is how far up the
+   road (0 the wall, 1 the far end), s is across it (-1 to 1). The fight moves in small steps of time.
+   The wall has five places. A hero guards the stretch of road in front of their place and cannot strike outside it.
+   The player sets the places before the fight and moves heroes during it; a hero never changes place on their own. */
 (function () {
   var root = typeof window !== 'undefined' ? window : globalThis;
   var W = root.WOA, D = W.D, HD = D.horde;
@@ -10,31 +12,48 @@
   var WALL = 0.022;   /* where the front rank stands */
 
   H.ref = function (lvl) { return 100 * D.growth(lvl); };
-  /* One hero for a fight, from their numbers in the main game. */
-  H.heroSpec = function (id, stats, lvl) {
+  H.laneS = function (lane) { return HD.places[lane]; };
+  /* A hero's weapon level in this mode: 1 plus their rank (the copies merged into them). */
+  H.weaponLevel = function (rank) { return Math.min(HD.maxHeroLvl, 1 + (rank || 0)); };
+  /* One hero for a fight, from their numbers in the main game. place is their place on the wall (0 to 4). */
+  H.heroSpec = function (id, stats, lvl, rank, place) {
     var d = D.heroes[id];
     return { id: id, name: d.name, role: d.role, weapon: HD.heroWeapon[id] || 'blade', atk: stats.atk, hp: stats.hp, def: stats.def, crit: stats.crit || 0, lvl: lvl || 1,
-      aura: d.passive && d.passive.id === 'aura' ? (d.passive.atk || 0) : 0 };
+      wlvl: H.weaponLevel(rank), place: place, aura: d.passive && d.passive.id === 'aura' ? (d.passive.atk || 0) : 0 };
+  };
+  /* Where n heroes stand when nobody has placed them: spread along the wall. */
+  H.spread = function (n) { return HD.spread[Math.max(0, Math.min(5, n))].slice(); };
+  /* The lanes a hero with this weapon guards from a place: used by the screens to show what a wall covers. */
+  H.lanesFrom = function (weapon, place) {
+    var out = [], home = HD.places[place], wide = HD.weapons[weapon].wide;
+    for (var l = 0; l < HD.lanes; l++) if (Math.abs(H.laneS(l) - home) <= wide - HD.jitter) out.push(l);
+    return out;
   };
   function ev(h, t, o) { if (h.quiet) return; o = o || {}; o.t = t; h.events.push(o); }
   function dist(d1, s1, d2, s2) { var a = d1 - d2, b = (s1 - s2) * SS; return Math.sqrt(a * a + b * b); }
   function alive(f) { return !f.dead; }
 
-  /* o: { stage, heroes: [heroSpec], defs: { key: level }, gate: level, seed, auto: null|'smart'|'random', quiet } */
+  /* o: { stage, heroes: [heroSpec], defs: { key: level }, gate: level, seed, auto, quiet }
+     auto: null (the player does everything), 'near' (the Auto button: fires specials and moves heroes to what is already close),
+     'smart' (also reads the warnings and moves early; the balance checks' stand-in for a careful player), 'still' (specials, never moves). */
   H.create = function (o) {
     var st = o.stage, rnd = W.rng(o.seed || 1), n = o.heroes.length, aura = 0, lv = 0, i;
     var h = { stage: st, t: 0, over: null, events: [], quiet: !!o.quiet, auto: o.auto || null, focus: 0, uid: 0, rnd: rnd,
-      foes: [], shots: [], zones: [], band: null, bandN: 0, kills: 0, total: st.total, dmg: {}, defs: {}, defList: [], vuln: 0, tick: 0 };
+      foes: [], shots: [], zones: [], kills: 0, total: st.total, dmg: {}, defs: {}, defList: [], vuln: 0, tick: 0, moves: 0, autoAt: 0, arrAt: 0 };
     o.heroes.forEach(function (s) { aura = Math.max(aura, s.aura || 0); lv += s.lvl; });
+    /* the places the player chose; if any is missing or taken twice, the heroes are spread along the wall */
+    var places = o.heroes.map(function (s) { return s.place; });
+    if (!places.every(function (pl, i) { return pl >= 0 && pl < HD.places.length && pl === Math.floor(pl) && places.indexOf(pl) === i; })) places = H.spread(n);
     h.heroes = o.heroes.map(function (s, i) {
-      var home = n === 1 ? 0 : -0.72 + 1.44 * i / (n - 1);
+      var home = HD.places[places[i]];
       return { i: i, id: s.id, name: s.name, role: s.role, weapon: s.weapon, wp: HD.weapons[s.weapon], atk: s.atk * (1 + aura), def: s.def, crit: s.crit / 100,
-        lvl: 1, s: home, home: home, cd: 0.5 + 0.3 * i, target: 0, busy: 0, atkT: -9, atkDur: 0.7, charge: 0.5, on: 0, spec: HD.roles[s.role].special, melee: s.weapon === 'blade' || s.weapon === 'spear' };
+        lvl: s.wlvl || 1, place: places[i], s: home, home: home, moving: false, rest: 0, movedAt: -9, cd: 0.5 + 0.3 * i, target: 0, busy: 0, atkT: -9, atkDur: 0.7, charge: 0.5, on: 0,
+        spec: HD.roles[s.role].special, melee: s.weapon === 'blade' || s.weapon === 'spear' };
     });
     var hp = 0;
     o.heroes.forEach(function (s) { hp += s.hp * (s.role === 'defense' ? HD.gateShare.defense : HD.gateShare.other); });
     hp = Math.round(hp * (1 + HD.gateStep * (o.gate || 0)));
-    h.gate = { hp: hp, max: hp, hold: 0, cut: 0 };
+    h.gate = { hp: hp, max: hp };
     h.ref = H.ref(st.lvl); h.power = 1.3 * H.ref(lv / n);
     var first = { volley: 2.5, fire: 4.5, javelin: 3.2, thunder: 5.5, ditch: 0.5, frost: 0 };
     HD.defOrder.forEach(function (k) {
@@ -43,33 +62,42 @@
       h.defs[k] = x; h.defList.push(x);
       if (k === 'frost') h.vuln = x.def.vuln[x.i];
     });
-    /* who comes, and when */
+    /* who comes, when, and down which side of the road */
+    h.waves = st.waves.map(function (w, i) { return { i: i, t: w[0], kind: w[1], n: w[2], over: w[3], side: HD.sides[w[4]] ? w[4] : 'A', warned: false, out: 0, last: -1 }; });
     h.queue = [];
-    st.waves.forEach(function (w) {
-      for (var j = 0; j < w[2]; j++) h.queue.push({ t: w[0] + (w[2] > 1 ? w[3] * j / (w[2] - 1) : 0) + rnd() * 0.4, kind: w[1] });
+    h.waves.forEach(function (w) {
+      for (var j = 0; j < w.n; j++) h.queue.push({ t: w.t + (w.n > 1 ? w.over * j / (w.n - 1) : 0) + rnd() * 0.4, kind: w.kind, wave: w.i });
     });
     h.queue.sort(function (a, b) { return a.t - b.t; });
-    h.qi = 0; h.lastLane = -1;
-    h.bandAt = []; for (i = 0; i < st.bands; i++) h.bandAt.push(4 + i * (st.last - 4) / st.bands); h.bi = 0;
+    h.qi = 0;
     h.step = function (dt) { step(h, dt); };
-    h.pick = function (side) { return pick(h, side); };
+    h.move = function (i, place) { return move(h, i, place); };
+    /* the waves the player has been warned of and that are still setting out; and the next one not yet on the road */
+    h.coming = function () { return h.waves.filter(function (w) { return w.warned && h.t < w.t + w.over + 1; }); };
+    h.next = function () { for (var k = 0; k < h.waves.length; k++) if (h.waves[k].t > h.t) return h.waves[k]; return null; };
     h.special = function (i) { return special(h, i); };
     h.setFocus = function (uid) { h.focus = uid || 0; };
     h.result = function () { return result(h); };
-    h.gateArmor = function () { return gateArmor(h); };
+    h.gateArmor = function (at) { return gateArmor(h, at); };
     h.left = function () { return h.total - h.kills; };
     return h;
   };
 
-  function gateArmor(h) {
+  /* What is taken off a blow that lands on the wall at s. A Defense hero protects only the stretch they stand at. */
+  function gateArmor(h, at) {
     var a = 0;
-    h.heroes.forEach(function (x) { a += x.def * (x.role === 'defense' ? HD.gateArmor.defense * (1 + 0.2 * (x.lvl - 1)) : HD.gateArmor.other); });
+    h.heroes.forEach(function (x) {
+      if (x.role !== 'defense') a += x.def * HD.gateArmor.other;
+      else if (at == null || Math.abs(at - x.s) <= HD.guardWide) a += x.def * HD.gateArmor.defense * (1 + 0.2 * (x.lvl - 1));
+    });
     return a;
   }
   function spawn(h, q) {
-    var K = HD.kinds[q.kind], r = h.rnd, tough = h.stage.tough || 1, lane;
-    if (K.boss) lane = 3; else { do { lane = Math.floor(r() * HD.lanes); } while (lane === h.lastLane); h.lastLane = lane; }
-    var f = { uid: ++h.uid, kind: q.kind, K: K, look: h.stage.types[K.look], lane: lane, s: -0.9 + 1.8 * lane / (HD.lanes - 1) + (r() - 0.5) * 0.1, d: 1 + r() * 0.03,
+    var K = HD.kinds[q.kind], r = h.rnd, tough = h.stage.tough || 1, w = h.waves[q.wave], lanes = HD.sides[w.side].lanes, lane;
+    if (K.boss) lane = lanes[Math.floor(lanes.length / 2)];
+    else { do { lane = lanes[Math.floor(r() * lanes.length)]; } while (lane === w.last && lanes.length > 1); w.last = lane; }
+    w.out++;
+    var f = { uid: ++h.uid, kind: q.kind, K: K, look: h.stage.types[K.look], lane: lane, s: H.laneS(lane) + (r() - 0.5) * 2 * HD.jitter, d: 1 + r() * 0.03,
       size: K.size, boss: !!K.boss, hp: K.hp * h.ref * tough, armor: K.armor * h.ref, dmg: K.dmg * h.ref * Math.sqrt(tough), every: K.every, cd: K.every * (0.3 + r() * 0.5), swing: 0, atkT: -9,
       v: 1 / K.spd, stand: K.stand ? K.stand + (r() - 0.5) * 0.08 : 0, slow: 0, slowT: 0, stun: 0, ward: 0, stopped: false, rank: 9, incoming: 0, claim: 0, walk: r(), dead: false };
     f.max = f.hp;
@@ -118,32 +146,55 @@
     if (f.uid === h.focus) sc -= 100;
     return sc;
   }
+  function inStretch(x, f) { return Math.abs(f.s - x.home) <= x.wp.wide; }
   function pickTargets(h, x, n) {
     var reach = reachOf(x), list = [];
-    for (var i = 0; i < h.foes.length; i++) { var f = h.foes[i]; if (!f.dead && f.d <= reach) list.push([score(h, x, f), f]); }
+    for (var i = 0; i < h.foes.length; i++) { var f = h.foes[i]; if (!f.dead && f.d <= reach && inStretch(x, f)) list.push([score(h, x, f), f]); }
     list.sort(function (a, b) { return a[0] - b[0]; });
     return list.slice(0, n).map(function (p) { return p[1]; });
   }
   function heroes(h, dt) {
-    var i, x, f;
+    var i, x, f, g, want;
     for (i = 0; i < h.foes.length; i++) h.foes[i].claim = 0;
     for (i = 0; i < h.heroes.length; i++) {
       x = h.heroes[i];
       if (x.on > 0) x.on -= dt; else if (x.charge < 1) x.charge = Math.min(1, x.charge + dt / x.spec.every);
       x.cd -= dt; if (x.busy > 0) x.busy -= dt;
+      /* walking to another place: no blows on the way, and a breath on arriving */
+      if (x.moving) {
+        x.target = 0;
+        if (x.busy > 0) continue;
+        g = x.home - x.s; want = HD.walk * dt;
+        if (Math.abs(g) <= want) { x.s = x.home; x.moving = false; x.rest = HD.settle; ev(h, 'arrive', { i: i }); }
+        else x.s += g > 0 ? want : -want;
+        continue;
+      }
+      if (x.rest > 0) { x.rest -= dt; continue; }
       f = x.target ? byUid(h, x.target) : null;
-      if (f && (f.dead || f.d > reachOf(x) || (h.focus && h.focus !== f.uid && x.cd <= 0))) f = null;
+      if (f && (f.dead || f.d > reachOf(x) || !inStretch(x, f) || (h.focus && h.focus !== f.uid && x.cd <= 0))) f = null;
       if (!f && x.busy <= 0) { f = pickTargets(h, x, 1)[0] || null; }
       x.target = f ? f.uid : 0;
-      if (!f) { if (x.melee && x.busy <= 0) { var back = x.home - x.s; x.s += Math.max(-0.8 * dt, Math.min(0.8 * dt, back)); } continue; }
-      if (x.melee) {
-        f.claim++;
-        var gap = f.s - x.s;
-        if (Math.abs(gap) > 0.3 && x.busy <= 0) { x.s += (gap > 0 ? 1 : -1) * Math.min(Math.abs(gap) - 0.25, 1.8 * dt); continue; }
+      /* a step towards what they fight, never far from their place */
+      if (x.busy <= 0) {
+        want = x.melee && f ? Math.max(x.home - HD.lean, Math.min(x.home + HD.lean, f.s)) : x.home;
+        g = want - x.s; x.s += Math.max(-0.9 * dt, Math.min(0.9 * dt, g));
       }
+      if (!f) continue;
+      if (x.melee) f.claim++;
       if (x.cd > 0 || x.busy > 0) continue;
       attack(h, x, f);
     }
+  }
+  /* ---------- moving a hero to another place on the wall ---------- */
+  function setPlace(h, x, place) { x.place = place; x.home = HD.places[place]; x.moving = true; x.target = 0; x.movedAt = h.t; }
+  function move(h, i, place) {
+    var x = h.heroes[i], y = null, k;
+    if (!x || h.over || !(place >= 0 && place < HD.places.length) || place === x.place) return false;
+    for (k = 0; k < h.heroes.length; k++) if (h.heroes[k].place === place) y = h.heroes[k];
+    if (y) setPlace(h, y, x.place);      /* someone is there: the two change places */
+    setPlace(h, x, place); h.moves++;
+    ev(h, 'move', { i: i, place: place, swap: y ? y.i : -1 });
+    return true;
   }
   function attack(h, x, f) {
     var every = everyOf(x), dur = Math.min(0.7, every * 0.9), wind = dur * 0.457, wp = x.wp, shots = 1, targets = [f];
@@ -194,31 +245,8 @@
       }
     }
   }
-  function levelUp(h, x) {
-    if (x.lvl >= HD.maxHeroLvl) return false;
-    x.lvl++; x.charge = Math.min(1, x.charge + 0.25);
-    return true;
-  }
-
-  /* ---------- the bands that come down the road ---------- */
-  function newBand(h) {
-    var pool = h.heroes.filter(function (x) { return x.lvl < HD.maxHeroLvl; });
-    if (!pool.length) return;
-    var a = pool.splice(Math.floor(h.rnd() * pool.length), 1)[0], b = pool.length ? pool[Math.floor(h.rnd() * pool.length)] : null;
-    if (b && b.i < a.i) { var sw = a; a = b; b = sw; }
-    h.band = { id: ++h.bandN, a: a.i, b: b ? b.i : -1, d: 1, age: 0 };
-    ev(h, 'band', { id: h.band.id });
-  }
-  function pick(h, side) {
-    var b = h.band; if (!b || h.over) return false;
-    var i = side === 'b' ? b.b : b.a;
-    h.band = null;
-    if (i < 0) { h.gate.hp = Math.min(h.gate.max, h.gate.hp + 0.1 * h.gate.max); ev(h, 'pick', { i: -1 }); return true; }
-    levelUp(h, h.heroes[i]);
-    ev(h, 'pick', { i: i, lvl: h.heroes[i].lvl });
-    return true;
-  }
-  /* How much a level is worth to the side that plays itself: a rough guess, good enough for the Auto button and the balance checks. */
+  /* ---------- the side that plays itself ---------- */
+  /* How well each weapon does against each kind: a rough guess, good enough for the Auto button and the balance checks. */
   var EFF = {
     blade: { walker: 1.3, runner: 1.1, shield: 0.7, archer: 0.05, seer: 0.05, champion: 0.9, warlord: 0.9 },
     spear: { walker: 1.1, runner: 1.0, shield: 1.0, archer: 0.05, seer: 0.05, champion: 1.0, warlord: 1.0 },
@@ -226,41 +254,69 @@
     bow: { walker: 0.8, runner: 1.0, shield: 0.25, archer: 1.2, seer: 1.3, champion: 0.5, warlord: 0.5 },
     spell: { walker: 1.2, runner: 1.4, shield: 0.6, archer: 1.0, seer: 1.0, champion: 0.4, warlord: 0.4 }
   };
-  function worth(h, x) {
-    if (x.lvl >= HD.maxHeroLvl) return -1;
-    var mix = {}, tot = 0, i, k, e = 0;
-    for (i = h.qi; i < h.queue.length; i++) { mix[h.queue[i].kind] = (mix[h.queue[i].kind] || 0) + HD.kinds[h.queue[i].kind].hp; }
-    for (i = 0; i < h.foes.length; i++) if (!h.foes[i].dead) mix[h.foes[i].kind] = (mix[h.foes[i].kind] || 0) + h.foes[i].K.hp;
-    for (k in mix) { tot += mix[k]; e += mix[k] * EFF[x.weapon][k]; }
-    e = tot ? e / tot : 1;
-    var v = x.atk * x.wp.dmg / x.wp.every * e * (x.lvl === 2 || x.lvl === 4 ? 2.2 : 1);
-    var low = 1 - h.gate.hp / h.gate.max;
-    if (x.role === 'support') v += x.atk * 2.4 * low;
-    if (x.role === 'defense') v += x.def * 0.8 * (0.3 + 2 * low);
-    return v;
+  /* Where it would move the heroes. A blade or a spear with nothing coming down their own lane goes to the nearest lane that
+     has enemies close and nobody holding it. A hero with a thrown or shot weapon goes to a free place with clearly more to aim at.
+     look is how many seconds ahead it pays attention: the Auto button reacts late, the balance checks' careful player early. */
+  function arrange(h, look) {
+    var L = HD.lanes, eta = [], mass = [], guard = [], held = [], i, l, f, x, t;
+    for (l = 0; l < L; l++) { eta.push(99); mass.push(0); guard.push(null); held.push(null); }
+    for (i = 0; i < h.foes.length; i++) {
+      f = h.foes[i]; if (f.dead || f.stand) continue;
+      t = Math.max(0, f.d - WALL) / Math.max(0.001, f.v * (1 - f.slow));
+      if (t < eta[f.lane]) eta[f.lane] = t;
+      if (t <= look) mass[f.lane] += f.hp / h.ref;
+    }
+    for (i = 0; i < h.heroes.length; i++) { x = h.heroes[i]; held[x.place] = x; if (x.melee) guard[x.place] = x; }
+    var free = h.heroes.filter(function (x) { return x.melee && eta[x.place] > look && !x.moving && x.busy <= 0 && h.t - x.movedAt >= 1; }), need = [];
+    for (l = 0; l < L; l++) if (eta[l] <= look && !guard[l]) need.push(l);
+    need.sort(function (a, b) { return eta[a] - eta[b] || mass[b] - mass[a]; });
+    for (i = 0; i < need.length && free.length; i++) {
+      l = need[i];
+      free.sort(function (a, b) { return Math.abs(a.place - l) - Math.abs(b.place - l); });
+      x = free.shift(); move(h, x.i, l);
+    }
+    /* thrown and shot weapons: a free place with clearly more in their stretch */
+    for (i = 0; i < h.heroes.length; i++) {
+      x = h.heroes[i]; if (x.melee || x.moving || x.busy > 0 || h.t - x.movedAt < 3) continue;
+      held = []; h.heroes.forEach(function (y) { held[y.place] = y; });
+      var reach = reachOf(x) + 0.2, best = x.place, bn = -1, cur = 0, p, n, k;
+      for (p = 0; p < HD.places.length; p++) {
+        if (held[p] && held[p] !== x) continue;
+        n = 0; for (k = 0; k < h.foes.length; k++) { f = h.foes[k]; if (!f.dead && f.d <= reach && Math.abs(f.s - HD.places[p]) <= x.wp.wide) n += EFF[x.weapon][f.kind]; }
+        if (p === x.place) cur = n;
+        if (n > bn + 1e-9 || (Math.abs(n - bn) <= 1e-9 && Math.abs(p - 2) < Math.abs(best - 2))) { bn = n; best = p; }
+      }
+      if (best !== x.place && bn >= cur + 3) move(h, x.i, best);
+    }
   }
   function autoPlay(h) {
-    var b = h.band, i, x, n;
-    if (b && b.age >= 1.2) {
-      if (h.auto === 'random') pick(h, b.b >= 0 && h.rnd() < 0.5 ? 'b' : 'a');
-      else pick(h, b.b >= 0 && worth(h, h.heroes[b.b]) > worth(h, h.heroes[b.a]) ? 'b' : 'a');
+    var i, j, x, n, f;
+    if (h.t >= h.autoAt) {
+      h.autoAt = h.t + 0.1;
+      var bossNear = false, seer = null;
+      for (i = 0; i < h.foes.length; i++) { f = h.foes[i]; if (f.dead) continue; if (f.boss && f.d < 0.25) bossNear = true; if (f.K.ward && f.d < 0.9 && (!seer || f.d < seer.d)) seer = f; }
+      h.focus = seer ? seer.uid : (h.focus && byUid(h, h.focus) ? h.focus : 0);
+      for (i = 0; i < h.heroes.length; i++) {
+        x = h.heroes[i]; if (x.charge < 1 || x.moving) continue;
+        if (x.spec.id === 'mend') { if (h.gate.hp <= 0.82 * h.gate.max) special(h, i); }
+        else if (x.spec.id === 'hold') {
+          n = 0; var big = false;
+          for (j = 0; j < h.foes.length; j++) { f = h.foes[j]; if (f.dead || !f.stopped || Math.abs(f.s - x.s) > HD.guardWide || (!f.stand && f.rank > 1)) continue; n++; if (f.boss) big = true; }
+          if (n >= 4 || big || (h.gate.hp < 0.5 * h.gate.max && n >= 2)) special(h, i);
+        } else {
+          n = 0; var reach = reachOf(x), boss = false;
+          for (j = 0; j < h.foes.length; j++) { f = h.foes[j]; if (!f.dead && f.d <= reach && inStretch(x, f)) { n++; if (f.boss) boss = true; } }
+          if (n >= 3 || boss) special(h, i);
+        }
+      }
     }
-    if (h.tick % 6) return;
-    var atWall = 0, bossNear = false, seer = null;
-    for (i = 0; i < h.foes.length; i++) { var f = h.foes[i]; if (f.dead) continue; if (f.stopped && f.rank <= 1 && !f.stand) atWall++; if (f.boss && f.d < 0.25) bossNear = true; if (f.K.ward && f.d < 0.9 && (!seer || f.d < seer.d)) seer = f; }
-    if (h.auto === 'smart') h.focus = seer ? seer.uid : (h.focus && byUid(h, h.focus) ? h.focus : 0);
-    for (i = 0; i < h.heroes.length; i++) {
-      x = h.heroes[i]; if (x.charge < 1) continue;
-      if (x.spec.id === 'mend') { if (h.gate.hp <= 0.82 * h.gate.max) special(h, i); }
-      else if (x.spec.id === 'hold') { if (atWall >= 4 || (bossNear && atWall >= 1) || (h.gate.hp < 0.5 * h.gate.max && atWall >= 2)) special(h, i); }
-      else { n = 0; var reach = reachOf(x); for (var j = 0; j < h.foes.length; j++) if (!h.foes[j].dead && h.foes[j].d <= reach) n++; if (n >= 3 || (bossNear && n >= 1)) special(h, i); }
-    }
+    if (h.auto !== 'still' && h.t >= h.arrAt) { h.arrAt = h.t + 0.5; arrange(h, h.auto === 'smart' ? HD.carefulLook : HD.autoLook); }
   }
   function special(h, i) {
     var x = h.heroes[i]; if (!x || x.charge < 1 || h.over) return false;
     var sp = x.spec; x.charge = 0;
     if (sp.id === 'fury') { x.on = sp.dur; x.cd = Math.min(x.cd, 0.1); }
-    else if (sp.id === 'hold') { x.on = sp.dur; h.gate.hold = sp.dur; h.gate.cut = sp.cut; }
+    else if (sp.id === 'hold') { x.on = sp.dur; }
     else if (sp.id === 'mend') { h.gate.hp = Math.min(h.gate.max, h.gate.hp + sp.heal * h.gate.max); }
     ev(h, 'special', { i: i, id: sp.id });
     return true;
@@ -268,8 +324,9 @@
 
   /* ---------- the horde ---------- */
   function hitGate(h, f) {
-    var g = h.gate, dmg = Math.max(f.dmg * 0.3, f.dmg - gateArmor(h));
-    if (g.hold > 0) dmg *= 1 - g.cut;
+    var g = h.gate, dmg = Math.max(f.dmg * 0.3, f.dmg - gateArmor(h, f.s)), i, x;
+    /* Hold Fast shields only the stretch its hero stands at */
+    for (i = 0; i < h.heroes.length; i++) { x = h.heroes[i]; if (x.on > 0 && x.spec.id === 'hold' && Math.abs(f.s - x.s) <= HD.guardWide) { dmg *= 1 - x.spec.cut; break; } }
     g.hp -= dmg;
     ev(h, 'gate', { uid: f.uid, dmg: dmg, ranged: f.d > 0.2, s: f.s });
   }
@@ -390,11 +447,7 @@
     h.t += dt; h.tick++;
     var i, sh, f;
     while (h.qi < h.queue.length && h.queue[h.qi].t <= h.t) spawn(h, h.queue[h.qi++]);
-    if (!h.band && h.bi < h.bandAt.length && h.t >= h.bandAt[h.bi]) { h.bi++; newBand(h); }
-    if (h.band) {
-      h.band.age += dt; h.band.d -= dt * 0.95 / HD.bandTravel;
-      if (h.band.d <= 0.05) pick(h, 'a');
-    }
+    for (i = 0; i < h.waves.length; i++) if (!h.waves[i].warned && h.t >= h.waves[i].t - HD.warn) { h.waves[i].warned = true; ev(h, 'warn', { wave: i }); }
     if (h.auto) autoPlay(h);
     foes(h, dt);
     if (h.gate.hp <= 0) { h.gate.hp = 0; h.over = 'lose'; ev(h, 'end', { win: false }); return; }
@@ -411,9 +464,8 @@
       } else landHero(h, sh);
     }
     for (i = h.foes.length - 1; i >= 0; i--) if (h.foes[i].dead) h.foes.splice(i, 1);
-    /* the gate: mending, and the Hold Fast special running out */
+    /* the gate: Support heroes mend it all through the fight */
     var g = h.gate, mend = 0;
-    if (g.hold > 0) g.hold -= dt;
     for (i = 0; i < h.heroes.length; i++) if (h.heroes[i].role === 'support') mend += h.heroes[i].atk * HD.mend * (1 + 0.25 * (h.heroes[i].lvl - 1));
     if (mend && g.hp < g.max) g.hp = Math.min(g.max, g.hp + mend * dt);
     if (h.qi >= h.queue.length && !h.foes.length) { h.over = 'win'; ev(h, 'end', { win: true }); }
@@ -424,7 +476,7 @@
     h.heroes.forEach(function (x) { var v = h.dmg['h' + x.i] || 0; rows.push({ key: 'h' + x.i, hero: x.id, name: x.name, sub: x.wp.name + ' · level ' + x.lvl, total: v, dps: v / t }); });
     h.defList.forEach(function (x) { if (x.key === 'frost') return; var v = h.dmg[x.key] || 0; rows.push({ key: x.key, def: x.key, name: x.def.name, sub: 'Defence · level ' + x.lvl, total: v, dps: v / t }); });
     rows.sort(function (a, b) { return b.total - a.total; });
-    return { win: win, stars: win ? (g >= HD.stars[0] ? 3 : g >= HD.stars[1] ? 2 : 1) : 0, gate: g, time: h.t, rows: rows, kills: h.kills, total: h.total };
+    return { win: win, stars: win ? (g >= HD.stars[0] ? 3 : g >= HD.stars[1] ? 2 : 1) : 0, gate: g, time: h.t, rows: rows, kills: h.kills, total: h.total, moves: h.moves };
   }
   /* Play a whole fight without a screen. Used by the balance checks. */
   H.run = function (o) {

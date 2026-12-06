@@ -47,14 +47,15 @@
       powerLine(stage),
       UI.btn(S.d.stats.fights ? 'Continue' : 'To battle', 'gold big wide', function () { UI.go('prefight', n); }, { icon: 'sword_crossed', iconSize: 26 }));
     p.appendChild(card);
-    var hn = S.hordeNextStage(), hfree = S.hordeFree();
-    p.appendChild(h('div.panel.glass.camp-next.camp-horde', null,
-      h('div.row', null, h('div.hd-entry-ic', null, UI.icon('shield', 30)),
+    var hn = S.hordeNextStage(), hfree = S.hordeFree(), hopen = S.hordeUnlocked(), hu = D.horde.unlock;
+    p.appendChild(h('div.panel.glass.camp-next.camp-horde' + (hopen ? '' : '.shut'), null,
+      h('div.row', null, h('div.hd-entry-ic', null, UI.icon(hopen ? 'shield' : 'lock', 30)),
         h('div.grow', null,
-          h('div.tiny.caps.gold', { text: 'New battle mode' }),
+          h('div.tiny.caps.gold', { text: hopen ? 'Second battle mode' : 'Second battle mode · not open yet' }),
           h('h2', { text: 'Horde Defense' }),
-          h('div.small.dim', { text: 'Stage ' + hn + ' · ' + D.hordeStage(hn).name + (hfree > 0 ? ' · ' + hfree + (hfree === 1 ? ' star' : ' stars') + ' to spend' : '') }))),
-      UI.btn('Hold the gate', 'dark big wide', function () { UI.go('horde', { tab: 'stages' }); }, { icon: 'shield', iconSize: 24 })));
+          h('div.small.dim', { text: hopen ? 'Stage ' + hn + ' · ' + D.hordeStage(hn).name + ' · Level ' + D.hordeStage(hn).lvl + (hfree > 0 ? ' · ' + hfree + (hfree === 1 ? ' star' : ' stars') + ' to spend' : '')
+            : 'Opens when you beat Campaign stage ' + hu.ch + '-' + hu.st + '. The harder mode: it tests your levels, gear and champions.' }))),
+      UI.btn(hopen ? 'Hold the gate' : 'See what opens it', 'dark big wide', function () { UI.go('horde', { tab: 'stages' }); }, { icon: hopen ? 'shield' : 'lock', iconSize: 24 })));
     var st = steps(), left = st.filter(function (s) { return !s[1]; }).length;
     if (left) {
       var list = h('div.panel.glass.camp-steps', null, h('div.tiny.caps.gold', { text: 'First steps  ·  ' + (st.length - left) + ' of ' + st.length }));
@@ -86,10 +87,12 @@
         if (!open) { UI.sfx('ui_error'); UI.toast('Finish this chapter on Normal to open Hard.', true); return; }
         UI.sfx('tab'); view.hard = hd; UI.refresh(); } }, open ? null : UI.icon('lock', 14), hd ? ' Hard' : 'Normal'));
     });
-    p.appendChild(h('div.panel.tight.stage-row.hd-entry', { style: 'margin-bottom:10px', onclick: function () { UI.sfx('ui_tap'); UI.go('horde', { tab: 'stages' }); } },
-      h('div.hd-entry-ic', null, UI.icon('shield', 28)),
-      h('div.grow', null, h('div.nm', { text: 'Horde Defense' }), h('div.tiny.dim', { text: 'Another kind of fight for the same heroes: hold the gate while the horde comes.' })),
-      h('span.chip', null, UI.icon('star', 18), S.hordeStars() + ' / ' + D.horde.stages.length * 3)));
+    var hopen = S.hordeUnlocked();
+    p.appendChild(h('div.panel.tight.stage-row.hd-entry' + (hopen ? '' : '.shut'), { style: 'margin-bottom:10px', onclick: function () { UI.sfx('ui_tap'); UI.go('horde', { tab: 'stages' }); } },
+      h('div.hd-entry-ic', null, UI.icon(hopen ? 'shield' : 'lock', 28)),
+      h('div.grow', null, h('div.nm', { text: 'Horde Defense' }), h('div.tiny.dim', { text: hopen ? 'The harder fight for the same heroes: hold the gate, and choose who stands where.'
+        : 'Opens when you beat stage ' + D.horde.unlock.ch + '-' + D.horde.unlock.st + '. The harder fight for the same heroes.' })),
+      hopen ? h('span.chip', null, UI.icon('star', 18), S.hordeStars() + ' / ' + D.horde.stages.length * 3) : UI.icon('lock', 22)));
     p.appendChild(tabs);
     p.appendChild(h('div.panel.wood.chapter-head', null,
       h('div.row.between', null, h('h2', { text: chap.name }), h('span.chip', null, UI.icon('star', 18), S.chapterStars(ch, hard) + ' / 30')),

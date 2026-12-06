@@ -16,7 +16,8 @@
   S.random = function () { return rnd(); };
 
   function newMats(pack) { var m = {}; D.matOrder.forEach(function (k) { m[k] = (pack && pack[k]) || 0; }); return m; }
-  /* Horde Defense: stars per stage, what the stronghold has built, who stands at the gate, which defences are manned. */
+  /* Horde Defense: stars per stage, what the stronghold has built, who stands at which of the wall's five places (wall, left to right;
+     saves from before build 0.6.0 have team instead), which defences are manned. */
   function freshHorde() { return { stages: {}, build: {}, team: [], defs: ['volley'], bonus: 0, auto: false, speed: 1 }; }
   S.fresh = function () {
     var d = { v: 2, created: Date.now(), isNew: true,
@@ -69,6 +70,7 @@
     for (var bk in hd.build) { var bd = bk.indexOf('def_') === 0 ? D.horde.defs[bk.slice(4)] : D.horde.builds[bk]; if (!bd) delete hd.build[bk]; else hd.build[bk] = W.clamp(Math.round(hd.build[bk]) || 0, 0, bd.cost.length); }
     for (var sk in hd.stages) { var hs = hd.stages[sk]; if (!hs || typeof hs !== 'object' || !D.horde.stages[sk - 1]) { delete hd.stages[sk]; continue; } hs.stars = W.clamp(Math.round(hs.stars) || 0, 0, 3); hs.clears = Math.max(0, Math.round(hs.clears) || 0); }
     hd.team = Array.isArray(hd.team) ? hd.team.filter(function (id) { return d.heroes[id]; }) : [];
+    if (hd.wall !== undefined && !(Array.isArray(hd.wall) && hd.wall.length === D.horde.places.length)) delete hd.wall;
     hd.defs = Array.isArray(hd.defs) ? hd.defs.filter(function (k) { return D.horde.defs[k]; }) : fh.defs;
     hd.bonus = Math.max(0, Math.round(hd.bonus) || 0); hd.auto = !!hd.auto; hd.speed = hd.speed === 2 ? 2 : 1;
     return d;
@@ -393,6 +395,12 @@
   var HD = D.horde;
   S.hordeStage = function (n) { return S.d.horde.stages[n] || { stars: 0, clears: 0 }; };
   S.hordeOpen = function (n) { return n <= 1 || !!S.d.settings.unlockAll || S.hordeStage(n - 1).clears > 0 || S.hordeStage(n).clears > 0; };
+  /* The mode opens after a Campaign stage. A save that already won a Horde Defense stage in an earlier build keeps it open. */
+  S.hordeUnlocked = function () {
+    if (S.d.settings.unlockAll || S.d.horde.open || S.cleared(HD.unlock.ch, HD.unlock.st, false)) return true;
+    for (var k in S.d.horde.stages) if (S.d.horde.stages[k].clears > 0) return true;
+    return false;
+  };
   S.hordeNextStage = function () { for (var n = 1; n <= HD.stages.length; n++) if (!S.hordeStage(n).clears) return n; return HD.stages.length; };
   S.hordeStars = function () { var t = S.d.horde.bonus || 0; for (var k in S.d.horde.stages) t += S.d.horde.stages[k].stars || 0; return t; };
   S.hordeBuildDef = function (id) { return id.indexOf('def_') === 0 ? HD.defs[id.slice(4)] : HD.builds[id]; };
@@ -405,16 +413,46 @@
   S.hordeFree = function () { return S.hordeStars() - S.hordeSpent(); };
   S.hordeNext = function (id) { var def = S.hordeBuildDef(id), l = S.hordeLevel(id); return l >= def.cost.length ? null : { cost: def.cost[l], lvl: l + 1 }; };
   S.hordeBuild = function (id) { var n = S.hordeNext(id); if (!n || n.cost > S.hordeFree()) return false; S.d.horde.build[id] = n.lvl; S.save(); return true; };
-  S.hordeRebuild = function () { S.d.horde.build = {}; S.d.horde.team = S.hordeTeam(); S.d.horde.defs = S.hordeManned(); S.save(); };
+  S.hordeRebuild = function () { S.d.horde.build = {}; S.d.horde.wall = S.hordeWall(); S.d.horde.defs = S.hordeManned(); S.save(); };
   S.hordePosts = function () { return HD.baseHeroes + S.hordeLevel('posts'); };
   S.hordeCrews = function () { return HD.baseDefs + S.hordeLevel('crews'); };
   S.hordeDefs = function () { var o = {}; HD.defOrder.forEach(function (k) { var l = S.hordeLevel('def_' + k); if (l) o[k] = l; }); return o; };
-  S.hordeTeam = function () {
-    var d = S.d, n = S.hordePosts(), t = d.horde.team.filter(function (id) { return d.heroes[id]; });
-    if (!t.length) t = d.team.filter(function (id) { return d.heroes[id]; });
-    return t.slice(0, n);
+  /* Who stands at each of the wall's places, left to right: a hero's id or null. Never more heroes than the stronghold has posts for. */
+  S.hordeWall = function () {
+    var d = S.d, hd = d.horde, n = S.hordePosts(), N = HD.places.length, wall = [], seen = {}, count = 0, i, id;
+    for (i = 0; i < N; i++) wall.push(null);
+    if (Array.isArray(hd.wall) && hd.wall.length === N) {
+      for (i = 0; i < N; i++) { id = hd.wall[i]; if (id && d.heroes[id] && !seen[id] && count < n) { wall[i] = id; seen[id] = 1; count++; } }
+    } else {
+      /* nobody placed yet: the heroes of an older save, or the Campaign team, spread along the wall */
+      var t = (hd.team && hd.team.length ? hd.team : d.team).filter(function (x, j, a) { return d.heroes[x] && a.indexOf(x) === j; }).slice(0, n), sp = HD.spread[t.length];
+      t.forEach(function (x, j) { wall[sp[j]] = x; });
+    }
+    return wall;
   };
-  S.setHordeTeam = function (t) { S.d.horde.team = t.filter(function (id, i) { return S.d.heroes[id] && t.indexOf(id) === i; }).slice(0, S.hordePosts()); S.save(); };
+  S.setHordeWall = function (wall) { S.d.horde.wall = wall.slice(0, HD.places.length); while (S.d.horde.wall.length < HD.places.length) S.d.horde.wall.push(null); S.d.horde.wall = S.hordeWall(); S.save(); };
+  S.hordeTeam = function () { return S.hordeWall().filter(function (id) { return !!id; }); };
+  /* a list of heroes, spread along the wall (used by tests) */
+  S.setHordeTeam = function (t) {
+    var d = S.d, list = t.filter(function (id, i) { return d.heroes[id] && t.indexOf(id) === i; }).slice(0, S.hordePosts()), sp = HD.spread[list.length], wall = [];
+    for (var i = 0; i < HD.places.length; i++) wall.push(null);
+    list.forEach(function (id, j) { wall[sp[j]] = id; });
+    S.setHordeWall(wall);
+  };
+  /* What a stage asks of the heroes against what these heroes have: levels, gear, champions (see the stages in data.js). */
+  S.hordeReady = function (n, team) {
+    var st = D.hordeStage(n), k = team.length || 1, lv = 0, gear = 0, champ = 0;
+    team.forEach(function (id) {
+      var a = C.heroStats(id, S.level(id), [], S.rank(id)), b = S.stats(id);
+      lv += S.level(id);
+      gear += (b.atk / a.atk + b.hp / a.hp + b.def / a.def) / 3 - 1;
+      champ += D.rarity[D.heroes[id].rarity].mult * (1 + D.summon.rankBonus * S.rank(id)) / D.rarity.rare.mult - 1;
+    });
+    var out = { lvl: { have: Math.round(lv / k), need: st.lvl }, gear: { have: Math.round(100 * gear / k), need: st.gear }, champ: { have: Math.round(100 * champ / k), need: st.champ } };
+    ['lvl', 'gear', 'champ'].forEach(function (key) { out[key].ok = team.length > 0 && out[key].have >= out[key].need; });
+    out.count = (out.lvl.ok ? 1 : 0) + (out.gear.ok ? 1 : 0) + (out.champ.ok ? 1 : 0);
+    return out;
+  };
   S.hordeManned = function () { var built = S.hordeDefs(); return S.d.horde.defs.filter(function (k, i, a) { return built[k] && a.indexOf(k) === i; }).slice(0, S.hordeCrews()); };
   S.setHordeManned = function (list) { S.d.horde.defs = list.slice(); S.d.horde.defs = S.hordeManned(); S.save(); };
   S.hordeResult = function (stage, res, team) {
@@ -470,6 +508,7 @@
     if (what === 'remnant') d.mats.remnant += 20;
     if (what === 'unlock') d.settings.unlockAll = !d.settings.unlockAll;
     if (what === 'hordestars') d.horde.bonus = (d.horde.bonus || 0) + 5;
+    if (what === 'hordeopen') d.horde.open = true;
     if (what === 'gear') for (var i = 0; i < 8; i++) S.addItem(S.makeItem(rnd, { tier: 1 + Math.floor(rnd() * 6), rarity: D.rarityOrder[Math.floor(rnd() * 4)] }));
     if (what === 'heroes') D.heroOrder.forEach(function (h) { if (!d.heroes[h]) d.heroes[h] = { lvl: best, xp: 0, rank: 0, copies: 0 }; });
     if (what === 'copies') for (id in d.heroes) d.heroes[id].copies = (d.heroes[id].copies || 0) + 1;

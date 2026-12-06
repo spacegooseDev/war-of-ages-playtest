@@ -348,36 +348,55 @@
 
   /* ---------- Horde Defense: hold a gate against a horde coming down one road ----------
      Every name and number in this block is a stand-in. The mode's idea: three heroes behind a gate (more as the
-     stronghold grows), a crowd of weak enemies with a few dangerous ones, heroes whose weapons level up during
-     one fight and start over in the next, and a stronghold that is built up between fights with the stars won.
+     stronghold grows), each guarding the stretch of road in front of the place they stand at; a crowd of weak
+     enemies with a few dangerous ones, coming down one side of the road or another; and a stronghold that is
+     built up between fights with the stars won. Nothing grows during a fight: the player wins it by who they
+     bring, where they stand them and when they move them.
      Sizes are in "ref" units: 100 at level 1, growing with level the way heroes do. */
   D.horde = {
-    maxHeroLvl: 6, bandTravel: 9, lanes: 7,
-    lvlDmg: 0.22, lvlSpeed: 0.04,                   /* each weapon level: +22% damage, 4% faster */
+    maxHeroLvl: 6, lanes: 5,                         /* five lanes down the road, one in front of each place on the wall */
+    lvlDmg: 0.10, lvlSpeed: 0.02,                   /* each weapon level: +10% damage, 2% faster. A hero's weapon level is 1 plus their rank. */
+    places: [-0.8, -0.4, 0, 0.4, 0.8],              /* the five places on the wall, across the road (-1 to 1); lane n runs up the road from place n */
+    jitter: 0.12,                                   /* how far an enemy strays from the middle of its lane */
+    spread: [[], [2], [1, 3], [0, 2, 4], [0, 1, 3, 4], [0, 1, 2, 3, 4]],   /* where 1 to 5 heroes stand until the player places them */
+    walk: 1.0, settle: 0.2,                         /* how fast a hero walks along the wall, and the breath they take on arriving; they do not strike meanwhile */
+    lean: 0.1,                                      /* how far a hero steps from their place towards what they fight */
+    guardWide: 0.6,                                 /* the stretch of wall a Defense hero protects, each side of where they stand: their lane and the one on each side */
+    warn: 4,                                        /* seconds of warning before a wave sets out */
+    autoLook: 1.5, carefulLook: 6,                  /* how many seconds ahead the Auto button looks when it moves heroes, and the balance checks' careful player */
+    /* The sides a wave can come down. Lanes are counted 0 to 4 across the road. */
+    sides: {
+      L: { name: 'left', lanes: [0, 1] }, C: { name: 'middle', lanes: [1, 2, 3] }, R: { name: 'right', lanes: [3, 4] },
+      F: { name: 'both ends', lanes: [0, 4] }, A: { name: 'whole road', lanes: [0, 1, 2, 3, 4] }
+    },
+    unlock: { ch: 1, st: 10 },                      /* the Campaign stage (Normal) that opens this mode */
     gateShare: { defense: 1.5, other: 0.8 },        /* how much of a hero's Health goes into the gate */
     gateArmor: { defense: 0.12, other: 0.02 },      /* how much of a hero's Defense is taken off every blow on the gate */
     mend: 0.08,                                     /* a Support hero mends this share of their Attack each second */
     gateStep: 0.15,                                 /* each Gate timbers level */
     stars: [0.7, 0.35],                             /* gate left for 3 stars, for 2 stars */
-    /* How a hero fights from the wall. reach is how far up the road (0 the wall, 1 the far end). */
+    /* How a hero fights from the wall. reach is how far up the road (0 the wall, 1 the far end); wide is how far to each
+       side of their place (lanes are 0.4 apart). A hero cannot aim outside that stretch: a blade or a spear holds its own lane
+       (a blade's swing still catches the front of the lanes beside it), axes and spells cover three lanes, and a bow covers
+       all five from the middle place, four from the next ones and three from an end. */
     weapons: {
-      blade: { name: 'Blade', icon: 'cleave', reach: 0.13, every: 0.95, dmg: 1.0, pierce: 0, cleave: 2, cleaveDmg: 0.6,
-        text: 'Fights at the wall. Hits hardest and cuts several enemies at once.', perk3: 'Cuts one more enemy with each swing.', perk5: 'Every enemy in the swing takes the full blow.' },
-      spear: { name: 'Spear', icon: 'pierce', reach: 0.18, every: 1.1, dmg: 0.8, pierce: 0.45, line: 1, lineDmg: 0.75,
-        text: 'Reaches over the front rank and runs through two in a line. Good against armour.', perk3: 'Runs through one more enemy.', perk5: 'Reaches much further up the road.' },
-      axes: { name: 'Thrown axes', icon: 'throw_axe', reach: 0.62, every: 1.35, dmg: 1.3, pierce: 0.7, fly: 0.5,
-        text: 'Covers over half the road. Heavy single hits that split armour.', perk3: 'The axe glances on to a second enemy.', perk5: 'The axe glances on to a third enemy.' },
-      bow: { name: 'Bow', icon: 'arrow', reach: 1.0, every: 0.8, dmg: 0.55, pierce: 0, critMul: 1.9, fly: 0.34,
-        text: 'Covers the whole road. Fast, light hits; weak against armour.', perk3: 'Looses two arrows at a time.', perk5: 'Looses three arrows at a time.' },
-      spell: { name: 'Spell', icon: 'rune', reach: 0.85, every: 1.7, dmg: 0.5, pierce: 0.5, radius: 0.085, fly: 0.45,
-        text: 'Covers most of the road. Hits every enemy in a small circle.', perk3: 'The circle is a third wider.', perk5: 'The circle is wider again.' }
+      blade: { name: 'Blade', icon: 'cleave', reach: 0.13, wide: 0.2, every: 0.95, dmg: 1.0, pierce: 0, cleave: 2, cleaveDmg: 0.6,
+        text: 'Fights at the wall. Hits hardest and cuts several enemies at once.', cover: 'Holds the lane they stand in; the swing also catches the front of the lanes beside it.', perk3: 'Cuts one more enemy with each swing.', perk5: 'Every enemy in the swing takes the full blow.' },
+      spear: { name: 'Spear', icon: 'pierce', reach: 0.18, wide: 0.2, every: 1.1, dmg: 0.9, pierce: 0.45, line: 2, lineDmg: 0.75,
+        text: 'Reaches over the front rank and runs through three in a line. Good against armour.', cover: 'Holds the lane they stand in.', perk3: 'Runs through one more enemy.', perk5: 'Reaches much further up the road.' },
+      axes: { name: 'Thrown axes', icon: 'throw_axe', reach: 0.62, wide: 0.6, every: 1.35, dmg: 1.3, pierce: 0.7, fly: 0.5,
+        text: 'Reaches over half way up the road. Heavy single hits that split armour.', cover: 'Covers their own lane and the one on each side.', perk3: 'The axe glances on to a second enemy.', perk5: 'The axe glances on to a third enemy.' },
+      bow: { name: 'Bow', icon: 'arrow', reach: 1.0, wide: 1.0, every: 0.8, dmg: 0.55, pierce: 0, critMul: 1.9, fly: 0.34,
+        text: 'Reaches the far end of the road. Fast, light hits; weak against armour.', cover: 'Covers two lanes to each side: the whole road from the middle place, three lanes from an end.', perk3: 'Looses two arrows at a time.', perk5: 'Looses three arrows at a time.' },
+      spell: { name: 'Spell', icon: 'rune', reach: 0.85, wide: 0.6, every: 1.7, dmg: 0.5, pierce: 0.5, radius: 0.085, fly: 0.45,
+        text: 'Reaches most of the way up the road. Hits every enemy in a small circle.', cover: 'Covers their own lane and the one on each side.', perk3: 'The circle is a third wider.', perk5: 'The circle is wider again.' }
     },
     heroWeapon: { ketil: 'spear', ylva: 'bow', torvald: 'spear', eira: 'spear', sigrid: 'blade', hallvard: 'blade', brand: 'blade', ulf: 'blade', runa: 'spell',
       hrafn: 'blade', astrid: 'spear', bjorn: 'blade', gudrun: 'spear', leif: 'axes', thyra: 'blade', njal: 'spell', svanhild: 'spell' },
     /* What each role adds, and the special the player sets off by tapping the hero's picture. */
     roles: {
       attack: { text: 'Deals the damage.', special: { id: 'fury', name: 'Fury', icon: 'frenzy', every: 26, dur: 6, text: 'Strikes twice as fast for 6 seconds.' } },
-      defense: { text: 'Makes the gate much stronger and takes a bite out of every blow on it.', special: { id: 'hold', name: 'Hold Fast', icon: 'guard', every: 30, dur: 6, cut: 0.75, text: 'The gate takes 75% less damage for 6 seconds.' } },
+      defense: { text: 'Makes the gate much stronger, and takes a bite out of every blow on the stretch of wall they stand at.', special: { id: 'hold', name: 'Hold Fast', icon: 'guard', every: 30, dur: 6, cut: 0.75, text: 'The stretch of wall they stand at takes 75% less damage for 6 seconds.' } },
       support: { text: 'Mends the gate all through the fight.', special: { id: 'mend', name: 'Mend', icon: 'heal', every: 28, heal: 0.15, text: 'Restores 15% of the gate at once.' } }
     },
     /* The enemy kinds. look is the letter of the chapter's figure. hp, dmg and armor are in ref units;
@@ -424,33 +443,36 @@
     },
     buildOrder: ['posts', 'crews', 'gate'],
     baseHeroes: 3, baseDefs: 2,
-    /* The level the horde comes at. 'top': the level of the strongest hero at the gate, so levels alone never win or lose this mode
-       (the balance is the same at every level; tools/horde-sim.js tests that). 'up': never under the stage's own level. 'off': the stage's level.
-       A stage's own lvl still sets its rewards. */
-    matchLevel: 'top',
-    /* Ten stages. chapter picks the enemy figures and the ground. waves: [second, kind, how many, over how many seconds].
-       tough scales enemy health and (less) their damage; set with tools/sim.js horde. */
+    /* The level the horde comes at. 'off': the stage's own level, so the mode checks the levels and gear earned in the Campaign.
+       ('top', the level of the strongest hero at the gate, and 'up', never under the stage's level, were tried in build 0.5.0.) */
+    matchLevel: 'off',
+    /* Ten stages. chapter picks the enemy figures and the ground. lvl is the horde's level: the Campaign's Normal stages run
+       from level 1 to 27 and Hard from 28 to 41, so the last four stages here need Hard-mode levels.
+       gear and champ are what the stage asks of the heroes, shown on the set-up screen: gear is how much their gear adds to
+       their numbers (percent), champ is how far rarity and rank lift them over plain Rare heroes (percent). A stage is tuned
+       so that having one of levels, gear and champions loses and having two wins (tools/horde-sim.js checks).
+       waves: [second, kind, how many, over how many seconds, side]. tough scales enemy health and (less) their damage. */
     stages: [
-      { name: 'The First Night', chapter: 1, lvl: 1, bands: 5, tough: 1.7,
-        waves: [[2, 'walker', 9, 5], [11, 'walker', 12, 6], [21, 'walker', 15, 7], [33, 'walker', 18, 7], [45, 'walker', 21, 8], [57, 'walker', 24, 7]] },
-      { name: 'Runners on the Ice', chapter: 1, lvl: 3, bands: 6, tough: 2.2,
-        waves: [[2, 'walker', 12, 5], [9, 'runner', 15, 4], [18, 'walker', 15, 6], [24, 'runner', 21, 5], [34, 'walker', 18, 7], [40, 'runner', 24, 6], [52, 'walker', 18, 7], [56, 'runner', 30, 7], [66, 'walker', 18, 6]] },
-      { name: 'The Shield Line', chapter: 1, lvl: 6, bands: 6, tough: 1.95,
-        waves: [[2, 'walker', 12, 5], [8, 'shield', 4, 3], [18, 'walker', 18, 7], [24, 'shield', 6, 4], [36, 'walker', 18, 7], [40, 'shield', 8, 5], [54, 'shield', 10, 6], [58, 'walker', 24, 9], [70, 'shield', 6, 3]] },
-      { name: 'Arrows in the Whiteout', chapter: 1, lvl: 10, bands: 7, tough: 1.12,
-        waves: [[2, 'walker', 15, 5], [8, 'archer', 4, 3], [18, 'walker', 18, 7], [22, 'archer', 6, 4], [32, 'runner', 18, 4], [38, 'walker', 18, 7], [44, 'archer', 8, 5], [56, 'shield', 6, 4], [60, 'walker', 24, 9], [66, 'archer', 9, 6], [76, 'runner', 24, 5]] },
-      { name: 'The Helmsman\'s Host', chapter: 1, lvl: 13, bands: 7, tough: 2.07,
-        waves: [[2, 'walker', 18, 6], [10, 'runner', 18, 4], [18, 'shield', 6, 4], [26, 'walker', 21, 7], [30, 'archer', 6, 4], [42, 'walker', 24, 9], [48, 'champion', 1, 0], [52, 'runner', 24, 6], [62, 'shield', 8, 5], [70, 'walker', 24, 9], [78, 'archer', 6, 4]] },
-      { name: 'The Tide Comes In', chapter: 2, lvl: 16, bands: 7, tough: 2.33,
-        waves: [[2, 'runner', 24, 5], [10, 'walker', 18, 6], [16, 'shield', 6, 3], [24, 'runner', 36, 7], [34, 'shield', 8, 4], [40, 'walker', 24, 9], [48, 'runner', 42, 8], [60, 'shield', 10, 6], [66, 'walker', 24, 9], [74, 'runner', 48, 9]] },
-      { name: 'Seers on the Quay', chapter: 2, lvl: 19, bands: 8, tough: 1.45,
-        waves: [[2, 'walker', 18, 6], [6, 'seer', 1, 0], [16, 'shield', 8, 4], [20, 'seer', 1, 0], [28, 'walker', 24, 9], [32, 'archer', 8, 5], [42, 'seer', 2, 3], [46, 'shield', 10, 6], [58, 'walker', 30, 11], [62, 'runner', 30, 6], [70, 'seer', 2, 3], [74, 'archer', 9, 6], [84, 'shield', 8, 4]] },
-      { name: 'The Drowned March', chapter: 2, lvl: 22, bands: 8, tough: 1.72,
-        waves: [[2, 'walker', 24, 7], [8, 'archer', 8, 4], [16, 'runner', 36, 7], [24, 'shield', 10, 5], [30, 'seer', 2, 2], [38, 'walker', 30, 11], [44, 'champion', 1, 0], [50, 'archer', 9, 6], [58, 'runner', 42, 8], [66, 'shield', 12, 6], [72, 'seer', 2, 2], [80, 'walker', 36, 11], [88, 'champion', 1, 0]] },
-      { name: 'Ash on the Wind', chapter: 3, lvl: 25, bands: 8, tough: 1.56,
-        waves: [[2, 'shield', 10, 5], [6, 'seer', 2, 2], [14, 'runner', 36, 7], [22, 'walker', 30, 9], [28, 'archer', 9, 5], [36, 'champion', 1, 0], [40, 'shield', 12, 6], [46, 'seer', 2, 2], [54, 'runner', 48, 9], [62, 'walker', 36, 11], [70, 'archer', 12, 6], [76, 'champion', 1, 0], [82, 'shield', 12, 6], [90, 'runner', 42, 7]] },
-      { name: 'The Uncrowned Host', chapter: 3, lvl: 28, bands: 9, tough: 1.61,
-        waves: [[2, 'walker', 30, 9], [6, 'archer', 9, 5], [14, 'shield', 12, 6], [20, 'seer', 2, 2], [26, 'runner', 48, 9], [36, 'champion', 1, 0], [40, 'walker', 36, 11], [46, 'archer', 12, 6], [54, 'shield', 14, 7], [58, 'seer', 3, 3], [66, 'runner', 54, 9], [76, 'warlord', 1, 0], [80, 'walker', 36, 11], [86, 'archer', 12, 6], [94, 'shield', 12, 6], [100, 'runner', 42, 7]] }
+      { name: 'The First Night', chapter: 1, lvl: 12, gear: 30, champ: 10, tough: 1.83,
+        waves: [[2, 'walker', 9, 5, 'C'], [11, 'walker', 12, 6, 'L'], [21, 'walker', 15, 7, 'R'], [33, 'walker', 18, 7, 'F'], [45, 'walker', 21, 8, 'C'], [57, 'walker', 24, 7, 'A']] },
+      { name: 'Runners on the Ice', chapter: 1, lvl: 15, gear: 33, champ: 10, tough: 2.06,
+        waves: [[2, 'walker', 12, 5, 'C'], [9, 'runner', 15, 4, 'R'], [18, 'walker', 15, 6, 'L'], [24, 'runner', 21, 5, 'L'], [34, 'walker', 18, 7, 'R'], [40, 'runner', 24, 6, 'F'], [52, 'walker', 18, 7, 'C'], [56, 'runner', 30, 7, 'A'], [66, 'walker', 18, 6, 'F']] },
+      { name: 'The Shield Line', chapter: 1, lvl: 18, gear: 36, champ: 11, tough: 1.33,
+        waves: [[2, 'walker', 12, 5, 'A'], [8, 'shield', 4, 3, 'C'], [18, 'walker', 18, 7, 'L'], [24, 'shield', 6, 4, 'R'], [36, 'walker', 18, 7, 'R'], [40, 'shield', 8, 5, 'L'], [54, 'shield', 10, 6, 'C'], [58, 'walker', 24, 9, 'F'], [70, 'shield', 6, 3, 'F']] },
+      { name: 'Arrows in the Whiteout', chapter: 1, lvl: 21, gear: 40, champ: 12, tough: 1.46,
+        waves: [[2, 'walker', 15, 5, 'C'], [8, 'archer', 4, 3, 'L'], [18, 'walker', 18, 7, 'R'], [22, 'archer', 6, 4, 'R'], [32, 'runner', 18, 4, 'L'], [38, 'walker', 18, 7, 'C'], [44, 'archer', 8, 5, 'F'], [56, 'shield', 6, 4, 'C'], [60, 'walker', 24, 9, 'A'], [66, 'archer', 9, 6, 'C'], [76, 'runner', 24, 5, 'F']] },
+      { name: 'The Helmsman\'s Host', chapter: 1, lvl: 24, gear: 44, champ: 13, tough: 1.71,
+        waves: [[2, 'walker', 18, 6, 'A'], [10, 'runner', 18, 4, 'L'], [18, 'shield', 6, 4, 'R'], [26, 'walker', 21, 7, 'C'], [30, 'archer', 6, 4, 'L'], [42, 'walker', 24, 9, 'F'], [48, 'champion', 1, 0, 'C'], [52, 'runner', 24, 6, 'R'], [62, 'shield', 8, 5, 'L'], [70, 'walker', 24, 9, 'A'], [78, 'archer', 6, 4, 'R']] },
+      { name: 'The Tide Comes In', chapter: 2, lvl: 27, gear: 48, champ: 14, tough: 2.16,
+        waves: [[2, 'runner', 24, 5, 'C'], [10, 'walker', 18, 6, 'L'], [16, 'shield', 6, 3, 'R'], [24, 'runner', 36, 7, 'F'], [34, 'shield', 8, 4, 'C'], [40, 'walker', 24, 9, 'R'], [48, 'runner', 42, 8, 'L'], [60, 'shield', 10, 6, 'F'], [66, 'walker', 24, 9, 'C'], [74, 'runner', 48, 9, 'A']] },
+      { name: 'Seers on the Quay', chapter: 2, lvl: 30, gear: 55, champ: 15, tough: 1.76,
+        waves: [[2, 'walker', 18, 6, 'C'], [6, 'seer', 1, 0, 'C'], [16, 'shield', 8, 4, 'L'], [20, 'seer', 1, 0, 'L'], [28, 'walker', 24, 9, 'R'], [32, 'archer', 8, 5, 'R'], [42, 'seer', 2, 3, 'F'], [46, 'shield', 10, 6, 'C'], [58, 'walker', 30, 11, 'A'], [62, 'runner', 30, 6, 'L'], [70, 'seer', 2, 3, 'C'], [74, 'archer', 9, 6, 'L'], [84, 'shield', 8, 4, 'R']] },
+      { name: 'The Drowned March', chapter: 2, lvl: 33, gear: 62, champ: 16, tough: 1.9,
+        waves: [[2, 'walker', 24, 7, 'A'], [8, 'archer', 8, 4, 'R'], [16, 'runner', 36, 7, 'L'], [24, 'shield', 10, 5, 'C'], [30, 'seer', 2, 2, 'C'], [38, 'walker', 30, 11, 'F'], [44, 'champion', 1, 0, 'L'], [50, 'archer', 9, 6, 'L'], [58, 'runner', 42, 8, 'R'], [66, 'shield', 12, 6, 'F'], [72, 'seer', 2, 2, 'F'], [80, 'walker', 36, 11, 'A'], [88, 'champion', 1, 0, 'R']] },
+      { name: 'Ash on the Wind', chapter: 3, lvl: 36, gear: 70, champ: 18, tough: 1.96,
+        waves: [[2, 'shield', 10, 5, 'C'], [6, 'seer', 2, 2, 'C'], [14, 'runner', 36, 7, 'F'], [22, 'walker', 30, 9, 'L'], [28, 'archer', 9, 5, 'R'], [36, 'champion', 1, 0, 'R'], [40, 'shield', 12, 6, 'L'], [46, 'seer', 2, 2, 'L'], [54, 'runner', 48, 9, 'A'], [62, 'walker', 36, 11, 'R'], [70, 'archer', 12, 6, 'F'], [76, 'champion', 1, 0, 'L'], [82, 'shield', 12, 6, 'C'], [90, 'runner', 42, 7, 'F']] },
+      { name: 'The Uncrowned Host', chapter: 3, lvl: 39, gear: 80, champ: 20, tough: 2.05,
+        waves: [[2, 'walker', 30, 9, 'A'], [6, 'archer', 9, 5, 'L'], [14, 'shield', 12, 6, 'R'], [20, 'seer', 2, 2, 'R'], [26, 'runner', 48, 9, 'F'], [36, 'champion', 1, 0, 'L'], [40, 'walker', 36, 11, 'C'], [46, 'archer', 12, 6, 'R'], [54, 'shield', 14, 7, 'L'], [58, 'seer', 3, 3, 'F'], [66, 'runner', 54, 9, 'A'], [76, 'warlord', 1, 0, 'C'], [80, 'walker', 36, 11, 'F'], [86, 'archer', 12, 6, 'C'], [94, 'shield', 12, 6, 'R'], [100, 'runner', 42, 7, 'L']] }
     ]
   };
   /* Experience for a win: a little over one level for a hero at that level. */
@@ -460,7 +482,7 @@
     var count = {}, total = 0, last = 0;
     s.waves.forEach(function (w) { count[w[1]] = (count[w[1]] || 0) + w[2]; total += w[2]; last = Math.max(last, w[0] + w[3]); });
     return { n: n, key: 'd' + n, name: s.name, chapter: s.chapter, scene: D.chapters[s.chapter - 1].scene, types: D.chapters[s.chapter - 1].types, foe: D.chapters[s.chapter - 1].foe,
-      lvl: s.lvl, bands: s.bands, tough: s.tough, waves: s.waves, count: count, total: total, last: last,
+      lvl: s.lvl, gear: s.gear || 0, champ: s.champ || 0, tough: s.tough, waves: s.waves, count: count, total: total, last: last,
       kinds: D.horde.kindOrder.filter(function (k) { return count[k]; }), boss: !!(count.champion || count.warlord),
       silver: 140 + 60 * n, heroXp: D.hordeHeroXp(s.lvl), xp: 20 + 6 * n };
   };
