@@ -16,6 +16,8 @@
   S.random = function () { return rnd(); };
 
   function newMats(pack) { var m = {}; D.matOrder.forEach(function (k) { m[k] = (pack && pack[k]) || 0; }); return m; }
+  /* Horde Defense: stars per stage, what the stronghold has built, who stands at the gate, which defences are manned. */
+  function freshHorde() { return { stages: {}, build: {}, team: [], defs: ['volley'], bonus: 0, auto: false, speed: 1 }; }
   S.fresh = function () {
     var d = { v: 2, created: Date.now(), isNew: true,
       profile: { name: 'Wanderer', avatar: 'torvald', border: 'iron' },
@@ -23,7 +25,7 @@
       heroes: {}, items: [], nextItem: 1, stages: {}, team: D.starters.slice(),
       summon: { miss: 0, newFirst: true, count: 0 }, tune: {},
       settings: { sfx: 0.8, music: 0.5, muted: false, speed: 1, auto: false },
-      stats: { fights: 0, wins: 0, silver: 0, gear: 0 }, seen: {} };
+      stats: { fights: 0, wins: 0, silver: 0, gear: 0 }, seen: {}, horde: freshHorde() };
     D.starters.forEach(function (id) { d.heroes[id] = { lvl: 1, xp: 0, rank: 0, copies: 0 }; });
     return d;
   };
@@ -60,6 +62,15 @@
     if (!d.heroes[d.profile.avatar]) d.profile.avatar = 'torvald';
     d.profile.name = cleanName(d.profile.name) || 'Wanderer';
     d.account.lvl = Math.max(1, Math.round(d.account.lvl) || 1); d.account.xp = Math.max(0, Math.round(d.account.xp) || 0);
+    var fh = freshHorde(), hd = d.horde;
+    if (!hd || typeof hd !== 'object') hd = d.horde = fh;
+    if (!hd.stages || typeof hd.stages !== 'object') hd.stages = {};
+    if (!hd.build || typeof hd.build !== 'object') hd.build = {};
+    for (var bk in hd.build) { var bd = bk.indexOf('def_') === 0 ? D.horde.defs[bk.slice(4)] : D.horde.builds[bk]; if (!bd) delete hd.build[bk]; else hd.build[bk] = W.clamp(Math.round(hd.build[bk]) || 0, 0, bd.cost.length); }
+    for (var sk in hd.stages) { var hs = hd.stages[sk]; if (!hs || typeof hs !== 'object' || !D.horde.stages[sk - 1]) { delete hd.stages[sk]; continue; } hs.stars = W.clamp(Math.round(hs.stars) || 0, 0, 3); hs.clears = Math.max(0, Math.round(hs.clears) || 0); }
+    hd.team = Array.isArray(hd.team) ? hd.team.filter(function (id) { return d.heroes[id]; }) : [];
+    hd.defs = Array.isArray(hd.defs) ? hd.defs.filter(function (k) { return D.horde.defs[k]; }) : fh.defs;
+    hd.bonus = Math.max(0, Math.round(hd.bonus) || 0); hd.auto = !!hd.auto; hd.speed = hd.speed === 2 ? 2 : 1;
     return d;
   }
   S.load = function () {
@@ -376,6 +387,64 @@
     return out;
   };
 
+  /* ---------- Horde Defense: the stronghold and the results ----------
+     The stronghold is paid for with the stars won in Horde Defense. Taking it down gives every star back, so a
+     player can rebuild for each stage. Rewards are placeholders. */
+  var HD = D.horde;
+  S.hordeStage = function (n) { return S.d.horde.stages[n] || { stars: 0, clears: 0 }; };
+  S.hordeOpen = function (n) { return n <= 1 || !!S.d.settings.unlockAll || S.hordeStage(n - 1).clears > 0 || S.hordeStage(n).clears > 0; };
+  S.hordeNextStage = function () { for (var n = 1; n <= HD.stages.length; n++) if (!S.hordeStage(n).clears) return n; return HD.stages.length; };
+  S.hordeStars = function () { var t = S.d.horde.bonus || 0; for (var k in S.d.horde.stages) t += S.d.horde.stages[k].stars || 0; return t; };
+  S.hordeBuildDef = function (id) { return id.indexOf('def_') === 0 ? HD.defs[id.slice(4)] : HD.builds[id]; };
+  S.hordeLevel = function (id) { var l = S.d.horde.build[id] || 0; return id === 'def_volley' ? Math.max(1, l) : l; };
+  S.hordeSpent = function () {
+    var t = 0, ids = HD.buildOrder.concat(HD.defOrder.map(function (k) { return 'def_' + k; }));
+    ids.forEach(function (id) { var def = S.hordeBuildDef(id), l = S.hordeLevel(id); for (var i = 0; i < l; i++) t += def.cost[i]; });
+    return t;
+  };
+  S.hordeFree = function () { return S.hordeStars() - S.hordeSpent(); };
+  S.hordeNext = function (id) { var def = S.hordeBuildDef(id), l = S.hordeLevel(id); return l >= def.cost.length ? null : { cost: def.cost[l], lvl: l + 1 }; };
+  S.hordeBuild = function (id) { var n = S.hordeNext(id); if (!n || n.cost > S.hordeFree()) return false; S.d.horde.build[id] = n.lvl; S.save(); return true; };
+  S.hordeRebuild = function () { S.d.horde.build = {}; S.d.horde.team = S.hordeTeam(); S.d.horde.defs = S.hordeManned(); S.save(); };
+  S.hordePosts = function () { return HD.baseHeroes + S.hordeLevel('posts'); };
+  S.hordeCrews = function () { return HD.baseDefs + S.hordeLevel('crews'); };
+  S.hordeDefs = function () { var o = {}; HD.defOrder.forEach(function (k) { var l = S.hordeLevel('def_' + k); if (l) o[k] = l; }); return o; };
+  S.hordeTeam = function () {
+    var d = S.d, n = S.hordePosts(), t = d.horde.team.filter(function (id) { return d.heroes[id]; });
+    if (!t.length) t = d.team.filter(function (id) { return d.heroes[id]; });
+    return t.slice(0, n);
+  };
+  S.setHordeTeam = function (t) { S.d.horde.team = t.filter(function (id, i) { return S.d.heroes[id] && t.indexOf(id) === i; }).slice(0, S.hordePosts()); S.save(); };
+  S.hordeManned = function () { var built = S.hordeDefs(); return S.d.horde.defs.filter(function (k, i, a) { return built[k] && a.indexOf(k) === i; }).slice(0, S.hordeCrews()); };
+  S.setHordeManned = function (list) { S.d.horde.defs = list.slice(); S.d.horde.defs = S.hordeManned(); S.save(); };
+  S.hordeResult = function (stage, res, team) {
+    var d = S.d, hs = d.horde.stages[stage.n] || (d.horde.stages[stage.n] = { stars: 0, clears: 0 }), R = D.rewards;
+    var out = { win: res.win, stars: res.stars, firstClear: false, newStars: 0, silver: 0, mats: {}, heroXp: 0, levelUps: [], accountUps: 0 };
+    function pay(pack) { for (var k in pack) out.mats[k] = (out.mats[k] || 0) + pack[k]; }
+    d.stats.fights++;
+    var plunder = team.indexOf('ketil') >= 0 ? 1.1 : 1;
+    if (res.win) {
+      d.stats.wins++;
+      out.firstClear = hs.clears === 0;
+      out.silver = Math.round(stage.silver * (out.firstClear ? 3 : 1) * plunder);
+      out.heroXp = stage.heroXp;
+      if (out.firstClear) pay(stage.boss ? R.firstClearBoss : R.firstClear);
+      if (res.stars > hs.stars) { out.newStars = res.stars - hs.stars; hs.stars = res.stars; }
+      hs.clears++;
+      if (!hs.best || res.time < hs.best) hs.best = Math.round(res.time);
+    } else {
+      out.silver = Math.round(stage.silver * 0.15);
+      out.heroXp = Math.round(stage.heroXp * 0.25);
+    }
+    d.silver += out.silver; d.stats.silver += out.silver;
+    team.forEach(function (id) { var before = S.level(id), g = S.addXp(id, out.heroXp); if (g) out.levelUps.push({ id: id, from: before, to: before + g }); });
+    d.account.xp += Math.round(stage.xp * (res.win ? 1 : 0.25));
+    while (d.account.xp >= D.accountXpFor(d.account.lvl)) { d.account.xp -= D.accountXpFor(d.account.lvl); d.account.lvl++; out.accountUps++; pay(R.accountLevel); }
+    for (var mk in out.mats) d.mats[mk] = (d.mats[mk] || 0) + out.mats[mk];
+    S.save();
+    return out;
+  };
+
   /* ---------- Save codes: carry the game to another device ---------- */
   function b64e(s) { return (typeof btoa !== 'undefined' ? btoa(unescape(encodeURIComponent(s))) : Buffer.from(s, 'utf8').toString('base64')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
   function b64d(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return typeof atob !== 'undefined' ? decodeURIComponent(escape(atob(s))) : Buffer.from(s, 'base64').toString('utf8'); }
@@ -400,6 +469,7 @@
     if (what === 'sigil') d.mats.sigil += 1;
     if (what === 'remnant') d.mats.remnant += 20;
     if (what === 'unlock') d.settings.unlockAll = !d.settings.unlockAll;
+    if (what === 'hordestars') d.horde.bonus = (d.horde.bonus || 0) + 5;
     if (what === 'gear') for (var i = 0; i < 8; i++) S.addItem(S.makeItem(rnd, { tier: 1 + Math.floor(rnd() * 6), rarity: D.rarityOrder[Math.floor(rnd() * 4)] }));
     if (what === 'heroes') D.heroOrder.forEach(function (h) { if (!d.heroes[h]) d.heroes[h] = { lvl: best, xp: 0, rank: 0, copies: 0 }; });
     if (what === 'copies') for (id in d.heroes) d.heroes[id].copies = (d.heroes[id].copies || 0) + 1;

@@ -1051,7 +1051,7 @@ function pBraid(g, k) {
 }
 
 /* ---------------------------------------------------------------- posing */
-var TIMING = { attack: { dur: 0.7, hit: 0.32 }, cast: { dur: 0.9, hit: 0.45 }, hit: { dur: 0.35 }, dead: { dur: 1.1 }, victory: { dur: 1.2 } };
+var TIMING = { attack: { dur: 0.7, hit: 0.32 }, cast: { dur: 0.9, hit: 0.45 }, hit: { dur: 0.35 }, dead: { dur: 1.1 }, victory: { dur: 1.2 }, walk: { dur: 0.8, loop: true } };
 var PKEYS = ['hx', 'hy', 'lean', 'head', 'nU', 'nF', 'fU', 'fF', 'wA', 'nFx', 'fFx', 'nFy', 'fFy', 'footA', 'wDrop', 'shFlat', 'dark', 'draw', 'nock', 'wHide', 'glow', 'shA', 'cl'];
 function idlePose(u, time) {
   var s = u.cfg.seed % 100 / 100 * TAU, br = Math.sin(time * 1.55 + s), sw = Math.sin(time * 0.55 + s * 1.3), a = u.cfg.attack;
@@ -1122,7 +1122,19 @@ function otherKeys(pose, u) {
   return null;
 }
 var EASE = { o: eOut, i: eIn, s: sm };
+/* A walking step that loops: t runs 0..TIMING.walk.dur and round again. The foot that swings forward lifts,
+   the hips sink a little when the legs are apart, and the arms swing against the legs. */
+function walkPose(u, t, time) {
+  var P = idlePose(u, time), ph = (t / TIMING.walk.dur) * TAU, c = Math.cos(ph), sn = Math.sin(ph), st = 10.5;
+  P.nFx = -st * c; P.fFx = st * c;
+  P.nFy = sn > 0 ? -3.4 * sn : 0; P.fFy = sn < 0 ? 3.4 * sn : 0;
+  P.hy = -47.0 + 1.3 * Math.abs(c); P.hx = 0.5 * sn;
+  P.lean += 0.07; P.head += 0.02;
+  P.nU += 0.11 * c; P.fU -= 0.13 * c;
+  return P;
+}
 function samplePose(u, pose, t, time) {
+  if (pose === 'walk') return walkPose(u, t || 0, time);
   var I = idlePose(u, time);
   var keys = pose === 'attack' || pose === 'cast' ? attackKeys(pose === 'cast' ? 'cast' : u.cfg.attack, !!u.kitShield) : otherKeys(pose, u);
   if (!keys) return I;
@@ -1365,9 +1377,8 @@ function drawUnit(ctx, id, o) {
   var scx = x + facing * (P.hx * 0.5 + (P.nFx + P.fFx) * 0.25) * Sc;
   ctx.drawImage(sprite('shadow'), scx - shW / 2, y - shH / 2, shW, shH);
   ctx.drawImage(work, 0, 0, sw, sh, x + fx0 * Sc - pad / dpr, y + b[1] * Sc - pad / dpr, sw / dpr, sh / dpr);
-  /* haze around the feet */
-  ctx.globalAlpha = a * 0.55;
-  ctx.drawImage(sprite('haze'), scx - shW * 0.75, y - shH * 1.1, shW * 1.5, shH * 1.6);
+  /* haze around the feet (o.bare leaves out the haze, breath and sparks: for figures baked small and drawn in crowds) */
+  if (!o.bare) { ctx.globalAlpha = a * 0.55; ctx.drawImage(sprite('haze'), scx - shW * 0.75, y - shH * 1.1, shW * 1.5, shH * 1.6); }
   /* eye glow and breath */
   var fx = u.cfg.fx || {};
   function W(p) { return [x + facing * p[0] * Sc, y + p[1] * Sc]; }
@@ -1380,7 +1391,7 @@ function drawUnit(ctx, id, o) {
     ctx.globalCompositeOperation = 'source-over';
   }
   var br = fx.breath == null ? 0.35 : +fx.breath;
-  if (br > 0 && P.dark < 0.2) {
+  if (br > 0 && P.dark < 0.2 && !o.bare) {
     var m = W(S.hp(6.4, -7.8));
     for (var i = 0; i < 2; i++) {
       var ph = (time * 0.42 + i * 0.5 + (u.cfg.seed % 7) * 0.1) % 1;
@@ -1395,7 +1406,7 @@ function drawUnit(ctx, id, o) {
     ctx.drawImage(sprite('glow:' + (ac[0] | 0) + ',' + (ac[1] | 0) + ',' + (ac[2] | 0)), hpnt[0] - gr2, hpnt[1] - gr2, gr2 * 2, gr2 * 2);
     ctx.globalCompositeOperation = 'source-over';
   }
-  if (fx.sparks || fx.ash) {
+  if ((fx.sparks || fx.ash) && !o.bare) {
     ctx.globalCompositeOperation = 'lighter';
     for (var s = 0; s < 5; s++) {
       var sp = (time * 0.3 + s * 0.21) % 1, sxp = Math.sin(s * 12.9 + time * 0.7) * 12, sy = -20 - sp * 70;

@@ -227,7 +227,8 @@
 
     p.appendChild(UI.titleBar('Stages and fights'));
     p.appendChild(h('div.panel', null, h('div.row.wrap', null,
-      UI.btn(s.unlockAll ? 'Every stage open: on' : 'Open every stage', s.unlockAll ? 'gold sm' : 'dark sm', give('unlock', 'ui_tap'), { icon: 'lock' })),
+      UI.btn(s.unlockAll ? 'Every stage open: on' : 'Open every stage', s.unlockAll ? 'gold sm' : 'dark sm', give('unlock', 'ui_tap'), { icon: 'lock' }),
+      UI.btn('+5 Horde Defense stars', 'dark sm', give('hordestars', 'star'), { icon: 'star' })),
       h('p.tiny.dim', { style: 'margin:8px 0 0', text: 'In a fight, press pause for "Win now": it ends the fight as a 3-star win and pays the rewards.' })));
 
     p.appendChild(UI.titleBar('Summoning numbers'));
