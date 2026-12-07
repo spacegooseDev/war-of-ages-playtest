@@ -90,7 +90,7 @@
           UI.sfx('ui_tap'); UI.go('hordeprep', { n: n }); } },
         boss ? UI.face(boss, 44, 'bossface') : h('div.num', { text: String(n) }),
         h('div.grow', null, h('div.nm', { text: st.name }),
-          h('div.tiny.dim', { text: 'Level ' + st.lvl + ' · ' + st.total + ' enemies · ' + st.kinds.map(function (k) { return HD.kinds[k].name; }).join(', ') })),
+          h('div.tiny.dim', { text: st.total + ' enemies at level ' + st.lvl + ' · ' + st.kinds.map(function (k) { return HD.kinds[k].name; }).join(', ') })),
         open ? UI.stars(ss.stars, 18) : UI.icon('lock', 22)));
     })(n);
     p.appendChild(list);
@@ -156,7 +156,7 @@
     if (pick >= HD.places.length) pick = -1;
     p.appendChild(h('div.row.pre-head', null,
       UI.btn('', 'dark iconbtn', function () { UI.go('horde', { tab: 'stages' }); }, { icon: 'back', sound: 'ui_back' }),
-      h('div.grow', null, h('h2', { text: st.name }), h('div.small.dim', { text: 'Horde Defense · Stage ' + n + ' of ' + HD.stages.length + ' · Level ' + st.lvl })),
+      h('div.grow', null, h('h2', { text: st.name }), h('div.small.dim', { text: 'Horde Defense · Stage ' + n + ' of ' + HD.stages.length + ' · Enemies level ' + st.lvl })),
       UI.stars(ss.stars, 20)));
     var grid = h('div.grid.two');
     var foes = h('div.panel.pre-foes', null, h('div.tiny.caps.gold', { text: 'What is coming  ·  ' + st.total + ' of ' + st.foe }));
@@ -192,6 +192,7 @@
     var tp = h('div.panel.pre-team', null, h('div.row.between.wrap', null,
       h('div.tiny.caps.gold', { text: 'On the wall  ·  ' + team.length + ' of ' + posts + ' heroes' }),
       h('span.small', null, UI.icon('shield', 18), ' Gate strength ', h('b', { text: W.fmt(gateOf(team)) }))));
+    function page(id) { UI.go('hero', { id: id, back: { name: 'hordeprep', params: prm, label: 'The wall' } }); }
     var tiles = h('div.hd-wall');
     for (i = 0; i < HD.places.length; i++) (function (i) {
       var id = wall[i], tile;
@@ -201,7 +202,7 @@
         else pick = i;
         UI.refresh();
       }
-      if (id) tile = UI.heroCard(id, { level: S.level(id), sub: weaponOf(id).name + ' ' + wlvl(id), sel: pick === i, onclick: tap });
+      if (id) tile = UI.heroCard(id, { level: S.level(id), sub: weaponOf(id).name + ' ' + wlvl(id), sel: pick === i, onhold: page, onclick: tap });
       else tile = h('div.card.hero-card.emptyslot' + (pick === i ? '.sel' : ''), { onclick: function () { UI.sfx('ui_tap'); tap(); } }, UI.icon('plus', 24, { dim: 0.5 }));
       tiles.appendChild(h('div.hd-place', null, tile, h('div.hd-cover.' + cover[i], { text: cover[i] === 'held' ? 'Held' : cover[i] === 'reach' ? 'Reached' : 'Open' })));
     })(i);
@@ -211,7 +212,7 @@
         : pick >= 0 ? 'Tap a hero below to stand them here.' : 'Five places, left to right along the wall. Tap a hero, then a place, to move them.' }),
       selId ? UI.btn('Take ' + D.heroes[selId].name + ' off the wall', 'dark sm', function () { var w2 = wall.slice(); w2[pick] = null; S.setHordeWall(w2); pick = -1; UI.refresh(); }, { icon: 'minus' }) : null));
     tp.appendChild(h('div.tiny.dim', { text: 'Held: a blade or a spear stands in that lane. Reached: only thrown or shot weapons cover it. Open: nothing can touch what comes down it until you move someone over.'
-      + (posts < HD.places.length ? ' Build Hero posts in the stronghold to bring a ' + (posts + 1) + 'th hero.' : '') }));
+      + (posts < HD.places.length ? ' Build Hero posts in the stronghold to bring a ' + (posts + 1) + 'th hero.' : '') + ' Press and hold a hero (or right click) to open their page.' }));
     var tl = h('div.hd-teamlist');
     wall.forEach(function (id) {
       if (!id) return;
@@ -227,7 +228,7 @@
       tp.appendChild(h('div.tiny.caps.gold', { style: 'margin:10px 0 4px', text: 'Not on the wall' }));
       var bench = h('div.bench'), full = 'Every post is taken. Tap a hero on the wall first, then the hero to send in instead.';
       rest.forEach(function (id) {
-        bench.appendChild(UI.heroCard(id, { level: S.level(id), sub: weaponOf(id).name + ' ' + wlvl(id), onclick: function () {
+        bench.appendChild(UI.heroCard(id, { level: S.level(id), sub: weaponOf(id).name + ' ' + wlvl(id), onhold: page, onclick: function () {
           var w2 = wall.slice(), at = pick, k;
           if (at < 0) {
             if (team.length >= posts) { UI.sfx('ui_error'); UI.toast(full, true); return; }

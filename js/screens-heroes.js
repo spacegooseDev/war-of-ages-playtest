@@ -103,9 +103,11 @@
     if (!d || !S.owned(id)) { UI.go('heroes'); return; }
     var lvl = S.level(id), st = S.stats(id), base = C.heroStats(id, lvl, [], S.rank(id)), gear = S.itemsOf(id), tr = S.trainInfo(id), inTeam = S.d.team.indexOf(id) >= 0;
     var owned = S.ownedIds(), idx = owned.indexOf(id);
-    function step(n) { return function () { UI.go('hero', { id: owned[(idx + n + owned.length) % owned.length] }); }; }
+    var back = prm.back && UI.screens[prm.back.name] ? prm.back : null;
+    function step(n) { return function () { UI.go('hero', { id: owned[(idx + n + owned.length) % owned.length], back: prm.back }); }; }
     p.appendChild(h('div.row.pre-head', null,
-      UI.btn('', 'dark iconbtn', function () { UI.go('heroes'); }, { icon: 'back', sound: 'ui_back' }),
+      back ? UI.btn(back.label || 'Back', 'dark sm', function () { UI.go(back.name, back.params); }, { icon: 'back', sound: 'ui_back' })
+        : UI.btn('', 'dark iconbtn', function () { UI.go('heroes'); }, { icon: 'back', sound: 'ui_back' }),
       h('div.grow', null, h('h2', { text: d.name }), h('div.row.wrap', { style: 'gap:4px;margin-top:2px' }, UI.rarityTag(d.rarity), UI.tag(d.title), UI.tag(UI.roleName(d.role)))),
       owned.length > 1 ? UI.btn('', 'dark iconbtn', step(1), { icon: 'play' }) : null));
     var cols = h('div.grid.two');
@@ -125,8 +127,11 @@
       rankBox(id));
     cols.appendChild(left);
     var right = h('div.col');
+    var worn = D.slotOrder.some(function (slot) { return !!gear[slot]; });
     var gp = h('div.panel', null, h('div.row.between', null, h('div.tiny.caps.gold', { text: 'Gear' }),
-      UI.btn('Equip best', 'dark sm', function () { var n = S.equipBest(id); if (n) { UI.sfx('equip'); UI.toast(n + (n === 1 ? ' piece' : ' pieces') + ' changed.'); UI.refresh(); } else UI.toast('Already wearing the best you have.'); }, { icon: 'swap' })));
+      h('div.row', { style: 'gap:6px' },
+        UI.btn('Unequip all', 'dark sm', function () { var n = S.unequipAll(id); UI.sfx('equip'); UI.toast(n + (n === 1 ? ' piece is' : ' pieces are') + ' back in the bag.'); UI.refresh(); }, { icon: 'minus', off: !worn, why: d.name + ' is not wearing anything.' }),
+        UI.btn('Equip best', 'dark sm', function () { var n = S.equipBest(id); if (n) { UI.sfx('equip'); UI.toast(n + (n === 1 ? ' piece' : ' pieces') + ' changed.'); UI.refresh(); } else UI.toast('Already wearing the best you have.'); }, { icon: 'swap' }))));
     var slots = h('div.gear-slots');
     D.slotOrder.forEach(function (slot) {
       var it = gear[slot];
@@ -188,29 +193,88 @@
   }
 
   /* ================= The gear bag ================= */
-  var filter = 'all';
+  /* What the bag shows. Kept while the game is open. */
+  var view = { slot: 'all', set: 'all', rarity: 'all', where: 'all', sort: 'best' };
+  function best(a, b) { return (D.rarity[b.rarity].order - D.rarity[a.rarity].order) || (b.tier - a.tier) || (b.lvl - a.lvl) || (a.id - b.id); }
+  var ORDERS = {
+    best: best,
+    set: function (a, b) { return (D.setOrder.indexOf(a.set) - D.setOrder.indexOf(b.set)) || best(a, b); },
+    tier: function (a, b) { return (b.tier - a.tier) || best(a, b); },
+    lvl: function (a, b) { return (b.lvl - a.lvl) || best(a, b); },
+    fresh: function (a, b) { return b.id - a.id; }
+  };
+  function pick(label, key, opts) {
+    var sel = h('select.pick', { 'aria-label': label, onchange: function () { view[key] = sel.value; UI.sfx('tab'); UI.refresh(); } },
+      opts.map(function (o) { var el = h('option', { value: o[0], text: o[1] }); if (o[0] === view[key]) el.selected = true; return el; }));
+    return h('label.pick-box' + (key !== 'sort' && view[key] !== 'all' ? '.on' : ''), null, h('span.tiny.dim', { text: label }), sel);
+  }
+  function silverOf(list) { return list.reduce(function (a, it) { return a + S.sellValue(it); }, 0); }
+  function pieces(n) { return n + (n === 1 ? ' piece' : ' pieces'); }
+  /* The player's own rules for the Sell junk button. */
+  function junkRules() {
+    var m = null;
+    function build() {
+      var j = S.junkRules(), list = S.junk(), top = D.gearTiers, body = [];
+      body.push(h('p.small.dim', { style: 'margin:0 0 6px', text: 'Choose what the Sell junk button sells. For each rarity, set the highest tier that counts as junk. Gear a hero is wearing is never sold.' }));
+      D.rarityOrder.forEach(function (r) {
+        function set(v) { return function () { j[r] = W.clamp(v, 0, top); S.save(); redraw(); }; }
+        body.push(h('div.junk-row', null, UI.rarityTag(r), h('div.grow'),
+          UI.btn('', 'dark sm iconbtn', set(j[r] - 1), { icon: 'minus', off: j[r] <= 0 }),
+          h('b.junk-val', { text: !j[r] ? 'Keep all' : j[r] >= top ? 'Every tier' : j[r] === 1 ? 'Tier 1' : 'Tier 1 to ' + j[r] }),
+          UI.btn('', 'dark sm iconbtn', set(j[r] + 1), { icon: 'plus', off: j[r] >= top })));
+      });
+      body.push(h('div.junk-row', null, h('div.grow', null, h('b', { text: 'Upgraded pieces' }),
+          h('div.tiny.dim', { text: j.upgraded ? 'On: pieces you paid to upgrade are sold too.' : 'Off: a piece with any upgrade is kept.' })),
+        UI.btn(j.upgraded ? 'On' : 'Off', j.upgraded ? 'gold sm' : 'dark sm', function () { j.upgraded = !j.upgraded; S.save(); redraw(); })));
+      body.push(h('div.res-note', { style: 'margin-top:8px' }, UI.icon('trash', 18),
+        h('span', { text: list.length ? 'Right now these rules pick ' + pieces(list.length) + ' worth ' + W.fmt(silverOf(list)) + ' Silver.' : 'Right now nothing in the bag matches these rules.' })));
+      return body;
+    }
+    function redraw() { m.body.textContent = ''; UI.add(m.body, build()); }
+    m = UI.modal({ title: 'Junk rules', cls: 'junkmodal', body: build(), onclose: function () { UI.refresh(); }, actions: [UI.btn('Done', 'gold', function () { m.close(); })] });
+  }
   UI.screen('gear', { render: function (p) {
-    var items = S.d.items.slice(), free = S.freeItems().length;
-    p.appendChild(UI.titleBar('Gear', h('span.chip', null, UI.icon('chest', 18), free + ' / ' + D.inventoryMax + ' in the bag')));
+    var items = S.d.items.slice(), free = S.freeItems().length, over = free > D.inventoryMax;
+    p.appendChild(UI.titleBar('Gear', h('span.chip' + (over ? '.over' : ''), null, UI.icon('chest', 18), free + ' / ' + D.inventoryMax + ' in the bag')));
+    if (free >= D.inventoryMax) p.appendChild(h('div.tiny.bad', { style: 'margin:-4px 0 8px', text: 'The bag is full. Until there is room, the gear a fight drops is sold for Silver straight away.' }));
     var tabs = h('div.tabs');
     [['all', 'All']].concat(D.slotOrder.map(function (s) { return [s, D.slots[s].name]; })).forEach(function (f) {
-      tabs.appendChild(h('button.tab' + (filter === f[0] ? '.on' : ''), { type: 'button', onclick: function () { UI.sfx('tab'); filter = f[0]; UI.refresh(); } }, f[1]));
+      tabs.appendChild(h('button.tab' + (view.slot === f[0] ? '.on' : ''), { type: 'button', onclick: function () { UI.sfx('tab'); view.slot = f[0]; UI.refresh(); } }, f[1]));
     });
     p.appendChild(tabs);
-    var list = items.filter(function (it) { return filter === 'all' || it.slot === filter; });
-    list.sort(function (a, b) { return (D.rarity[b.rarity].order - D.rarity[a.rarity].order) || (b.tier - a.tier) || (b.lvl - a.lvl) || (a.id - b.id); });
-    if (!list.length) p.appendChild(h('div.panel', null, h('p.dim', { style: 'margin:0', text: items.length ? 'Nothing of this kind yet.' : 'Your bag is empty. Every fight you win drops one piece of gear.' })));
-    var grid = h('div.grid.items');
-    list.forEach(function (it) { grid.appendChild(UI.itemCard(it, { onclick: function () { UI.itemModal(it.id); } })); });
-    p.appendChild(grid);
-    var junk = S.d.items.filter(function (it) { return !it.on && it.rarity === 'common' && it.lvl === 0; });
-    if (junk.length >= 3) {
-      var total = junk.reduce(function (a, it) { return a + S.sellValue(it); }, 0);
-      p.appendChild(h('div', { style: 'margin-top:12px' }, UI.btn('Sell ' + junk.length + ' unused Common pieces', 'dark sm', function () {
-        UI.confirm('Sell the spare Common gear?', junk.length + ' Common pieces that nobody is wearing and that have no upgrades, for ' + W.fmt(total) + ' Silver.', 'Sell them', function () {
-          junk.forEach(function (it) { S.sell(it.id); }); UI.sfx('sell'); UI.toast('Sold for ' + W.fmt(total) + ' Silver.'); UI.refresh(); }, true);
-      }, { cost: { icon: 'silver', n: total } })));
+    p.appendChild(h('div.gear-picks', null,
+      pick('Set', 'set', [['all', 'Every set']].concat(D.setOrder.map(function (s) { return [s, D.sets[s].name]; }))),
+      pick('Rarity', 'rarity', [['all', 'Every rarity']].concat(D.rarityOrder.slice().reverse().map(function (r) { return [r, D.rarity[r].name]; }))),
+      pick('Where', 'where', [['all', 'Bag and worn'], ['bag', 'In the bag'], ['worn', 'Worn by a hero']]),
+      pick('Order', 'sort', [['best', 'Best first'], ['set', 'By set'], ['tier', 'Highest tier'], ['lvl', 'Most upgraded'], ['fresh', 'Newest']])));
+    var list = items.filter(function (it) {
+      return (view.slot === 'all' || it.slot === view.slot) && (view.set === 'all' || it.set === view.set) &&
+        (view.rarity === 'all' || it.rarity === view.rarity) && (view.where === 'all' || (view.where === 'worn') === !!it.on);
+    });
+    list.sort(ORDERS[view.sort] || best);
+    var narrowed = view.slot !== 'all' || view.set !== 'all' || view.rarity !== 'all' || view.where !== 'all';
+    var junk = S.junk(), total = silverOf(junk);
+    function sellJunk() {
+      var by = {}; junk.forEach(function (it) { by[it.rarity] = (by[it.rarity] || 0) + 1; });
+      var parts = D.rarityOrder.filter(function (r) { return by[r]; }).map(function (r) { return by[r] + ' ' + D.rarity[r].name; });
+      UI.confirm('Sell the junk?', pieces(junk.length) + ' from the bag (' + parts.join(', ') + ') for ' + W.fmt(total) + ' Silver. Gear a hero is wearing is never sold. Sold gear cannot be bought back.', 'Sell them', function () {
+        var r = S.sellJunk(); UI.sfx('sell'); UI.toast('Sold ' + pieces(r.n) + ' for ' + W.fmt(r.silver) + ' Silver.'); UI.refresh(); }, true);
     }
+    p.appendChild(h('div.gear-bar', null,
+      h('span.small.dim', { text: narrowed ? 'Showing ' + list.length + ' of ' + items.length : pieces(items.length) }),
+      narrowed ? UI.btn('Show all', 'dark sm', function () { view.slot = view.set = view.rarity = view.where = 'all'; UI.refresh(); }) : null,
+      h('div.grow'),
+      UI.btn('Junk rules', 'dark sm', junkRules, { icon: 'cog' }),
+      UI.btn('Sell junk' + (junk.length ? ' (' + junk.length + ')' : ''), 'dark sm', sellJunk, { icon: 'trash', off: !junk.length, why: 'Nothing in the bag matches your junk rules. Tap Junk rules to change them.', cost: junk.length ? { icon: 'silver', n: total } : null })));
+    if (!list.length) p.appendChild(h('div.panel', null, h('p.dim', { style: 'margin:0', text: items.length ? 'Nothing matches. Tap Show all to see everything.' : 'Your bag is empty. Every fight you win drops one piece of gear.' })));
+    function grid(arr) { var g = h('div.grid.items'); arr.forEach(function (it) { g.appendChild(UI.itemCard(it, { onclick: function () { UI.itemModal(it.id); } })); }); return g; }
+    if (view.sort === 'set') {
+      D.setOrder.forEach(function (s) {
+        var arr = list.filter(function (it) { return it.set === s; }); if (!arr.length) return;
+        p.appendChild(h('div.gear-set-head', null, UI.icon(D.sets[s].icon, 22), h('b', { text: D.sets[s].name + ' set' }), h('span.tiny.dim', { text: D.sets[s].desc + '  ·  ' + pieces(arr.length) })));
+        p.appendChild(grid(arr));
+      });
+    } else p.appendChild(grid(list));
     p.appendChild(h('p.tiny.dim', { style: 'margin-top:12px', text: 'Gear comes in four slots, four rarities and six tiers. Two pieces of the same set give a bonus. Later chapters and Hard drop better gear.' }));
   } });
 })();

@@ -62,7 +62,9 @@
       return { uid: uid++, id: spec.id, name: spec.name, side: spec.side, level: spec.level, boss: !!spec.boss, slot: slot,
         max: spec.stats.hp, hp: spec.stats.hp, atk: spec.stats.atk, def: spec.stats.def, spd: spec.stats.spd, crit: spec.stats.crit,
         skills: spec.skills, cds: spec.skills.map(function () { return 0; }), passive: spec.passive || null, age: spec.age || null,
-        enrage: spec.enrage || null, enraged: false, fx: [], tm: 0, alive: true };
+        enrage: spec.enrage || null, enraged: false, fx: [], tm: 0, alive: true,
+        /* what this fighter did, for the report after the fight; nothing in the fight reads it */
+        st: { dealt: 0, taken: 0, blocked: 0, healed: 0, kills: 0 } };
     }
     b.heroes = cfg.heroes.map(function (s, i) { return mk(s, i); });
 
@@ -80,6 +82,12 @@
     function effDef(u) { return u.def * (1 + val(u, 'defUp') - val(u, 'defDown')); }
     b.effAtk = effAtk; b.effDef = effDef; b.effSpd = effSpd; b.has = has;
 
+    function unitOf(id) {
+      var i; if (!id) return null;
+      for (i = 0; i < b.heroes.length; i++) if (b.heroes[i].uid === id) return b.heroes[i];
+      for (i = 0; i < b.enemies.length; i++) if (b.enemies[i].uid === id) return b.enemies[i];
+      return null;
+    }
     function removeFx(u, id) {
       for (var i = u.fx.length - 1; i >= 0; i--) if (u.fx[i].id === id) { u.fx.splice(i, 1); ev.push({ t: 'unbuff', uid: u.uid, id: id }); }
     }
@@ -108,30 +116,35 @@
       if (crit) dmg *= 1.5;
       dmg *= 0.94 + rnd() * 0.12;
       if (has(t, 'mark')) dmg *= 1 + D.fx.mark.val;
+      var open = dmg * (K + def) / K;   /* the same hit against no Defense, for the report only */
       if (t.passive && t.passive.id === 'bulwark') dmg *= 1 - t.passive.reduce;
       dmg = Math.max(1, Math.round(dmg));
       var sh = has(t, 'shield'), absorbed = 0;
       if (sh) {
         absorbed = Math.min(sh.amount, dmg); sh.amount -= absorbed; dmg -= absorbed;
+        var giver = unitOf(sh.src); if (giver) giver.st.healed += absorbed;
         if (sh.amount <= 0) removeFx(t, 'shield');
       }
+      var was = t.hp;
       t.hp = Math.max(0, t.hp - dmg);
+      u.st.dealt += was - t.hp; t.st.taken += was - t.hp; t.st.blocked += Math.max(0, Math.round(open) - dmg);
       ev.push({ t: 'dmg', uid: t.uid, src: u.uid, amount: dmg, absorbed: absorbed, crit: crit, hp: t.hp });
       if (f.steal && dmg > 0 && u.alive) heal(u, u, dmg * f.steal);
       if (t.hp <= 0) {
-        kill(t); if (ctx && t === ctx.primary) ctx.killed = true;
+        kill(t); u.st.kills++; if (ctx && t === ctx.primary) ctx.killed = true;
         /* The Age passive: a Viking who defeats an enemy takes their next turn sooner. */
         var ap = u.alive && u.age && D.ages[u.age] ? D.ages[u.age].passive : null;
         if (ap && ap.id === 'raid' && !(ctx && ctx.raid)) { if (ctx) ctx.raid = true; u.tm = Math.min(1, u.tm + ap.tm); ev.push({ t: 'tm', uid: u.uid, v: ap.tm, age: u.age }); }
       }
       else checkEnrage(t);
     }
-    function heal(u, t, amount) {
+    function heal(u, t, amount, by) {
       if (!t.alive) return;
       if (u.passive && u.passive.id === 'herbLore' && t.hp / t.max < 0.5) amount *= 1 + u.passive.bonus;
       if (has(t, 'burn')) amount *= 0.5;
       amount = Math.max(1, Math.round(amount));
       var before = t.hp; t.hp = Math.min(t.max, t.hp + amount);
+      (by || u).st.healed += t.hp - before;
       ev.push({ t: 'heal', uid: t.uid, amount: t.hp - before, hp: t.hp });
     }
     function addFx(u, t, f, good) {
@@ -141,6 +154,7 @@
       var entry = cur || { id: f.id, turns: 0 };
       entry.turns = Math.max(entry.turns, turns);
       entry.fresh = (t === b.cur);
+      entry.src = u.uid;   /* who gave it, so the report can credit them */
       if (f.id === 'shield') {
         var amt = Math.round(f.pctHp ? u.max * f.pctHp : effAtk(u) * (f.m || 1));
         entry.amount = Math.max(entry.amount || 0, amt);
@@ -263,14 +277,15 @@
         for (var i = 0; i < u.fx.length && u.alive; i++) {
           var def = D.fx[u.fx[i].id];
           if (def.dot) {
-            var d = Math.max(1, Math.round(u.max * (u.boss ? def.boss : def.val)));
+            var d = Math.max(1, Math.round(u.max * (u.boss ? def.boss : def.val))), was = u.hp, by = unitOf(u.fx[i].src);
             u.hp = Math.max(0, u.hp - d);
+            u.st.taken += was - u.hp; if (by) by.st.dealt += was - u.hp;
             ev.push({ t: 'dmg', uid: u.uid, src: 0, amount: d, absorbed: 0, crit: false, hp: u.hp, dot: u.fx[i].id });
-            if (u.hp <= 0) kill(u);
+            if (u.hp <= 0) { kill(u); if (by) by.st.kills++; }
           }
         }
         if (u.alive) checkEnrage(u);
-        if (u.alive && has(u, 'regen')) heal(u, u, u.max * D.fx.regen.val);
+        if (u.alive && has(u, 'regen')) heal(u, u, u.max * D.fx.regen.val, unitOf(has(u, 'regen').src));
         if (!u.alive) { b.cur = null; if (checkEnd()) break; continue; }
         for (var c = 0; c < u.cds.length; c++) if (u.cds[c] > 0) u.cds[c]--;
         var skip = null;
@@ -346,7 +361,8 @@
     b.result = function () {
       var alive = b.heroes.filter(function (h) { return h.alive; }).length;
       return { win: b.over === 'win', heroCount: b.heroes.length, alive: alive, fell: b.heroes.length - alive, turns: b.turns,
-        stars: b.over === 'win' ? (alive === b.heroes.length ? 3 : alive === b.heroes.length - 1 ? 2 : 1) : 0 };
+        stars: b.over === 'win' ? (alive === b.heroes.length ? 3 : alive === b.heroes.length - 1 ? 2 : 1) : 0,
+        stats: b.heroes.map(function (h) { return { id: h.id, alive: h.alive, dealt: h.st.dealt, taken: h.st.taken, blocked: h.st.blocked, healed: h.st.healed, kills: h.st.kills }; }) };
     };
     return b;
   };

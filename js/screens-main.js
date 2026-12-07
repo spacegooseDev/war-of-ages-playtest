@@ -12,6 +12,12 @@
       h('span', null, UI.icon('sword_crossed', 18), ' Team power ', h('b.' + cls, { text: W.fmt(mine) })),
       h('span.dim', { text: 'Suggested ' + W.fmt(want) }));
   }
+  /* "  ·  levels 5 to 7": the team's own levels, to set beside the enemies' level. */
+  function levelsOf(team) {
+    if (!team || !team.length) return '';
+    var ls = team.map(function (id) { return S.level(id); }), lo = Math.min.apply(null, ls), hi = Math.max.apply(null, ls);
+    return '  ·  ' + (lo === hi ? 'level ' + lo : 'levels ' + lo + ' to ' + hi);
+  }
   /* One line for each summoning material in a reward: "+2 Base material". */
   function matRows(pack, size, note) {
     return D.matOrder.filter(function (k) { return pack && pack[k]; }).map(function (k) {
@@ -43,7 +49,7 @@
         h('div.grow', null,
           h('div.tiny.caps.gold', { text: allDone ? 'Every stage finished' : S.d.stats.fights ? 'Next battle' : 'Your first battle' }),
           h('h2', { text: stage.name }),
-          h('div.small.dim', { text: 'Chapter ' + n.ch + ' · Stage ' + n.st + (n.hard ? ' · Hard' : '') + ' · Level ' + stage.lvl }))),
+          h('div.small.dim', { text: 'Chapter ' + n.ch + ' · Stage ' + n.st + (n.hard ? ' · Hard' : '') + ' · Enemies level ' + stage.lvl }))),
       powerLine(stage),
       UI.btn(S.d.stats.fights ? 'Continue' : 'To battle', 'gold big wide', function () { UI.go('prefight', n); }, { icon: 'sword_crossed', iconSize: 26 }));
     p.appendChild(card);
@@ -53,7 +59,7 @@
         h('div.grow', null,
           h('div.tiny.caps.gold', { text: hopen ? 'Second battle mode' : 'Second battle mode · not open yet' }),
           h('h2', { text: 'Horde Defense' }),
-          h('div.small.dim', { text: hopen ? 'Stage ' + hn + ' · ' + D.hordeStage(hn).name + ' · Level ' + D.hordeStage(hn).lvl + (hfree > 0 ? ' · ' + hfree + (hfree === 1 ? ' star' : ' stars') + ' to spend' : '')
+          h('div.small.dim', { text: hopen ? 'Stage ' + hn + ' · ' + D.hordeStage(hn).name + ' · Enemies level ' + D.hordeStage(hn).lvl + (hfree > 0 ? ' · ' + hfree + (hfree === 1 ? ' star' : ' stars') + ' to spend' : '')
             : 'Opens when you beat Campaign stage ' + hu.ch + '-' + hu.st + '. The harder mode: it tests your levels, gear and champions.' }))),
       UI.btn(hopen ? 'Hold the gate' : 'See what opens it', 'dark big wide', function () { UI.go('horde', { tab: 'stages' }); }, { icon: hopen ? 'shield' : 'lock', iconSize: 24 })));
     var st = steps(), left = st.filter(function (s) { return !s[1]; }).length;
@@ -106,7 +112,7 @@
           UI.sfx('ui_tap'); UI.go('prefight', { ch: ch, st: st, hard: hard }); } },
         boss ? UI.face(boss, 44, 'bossface') : h('div.num', { text: String(st) }),
         h('div.grow', null, h('div.nm', { text: stage.name }),
-          h('div.tiny.dim', { text: 'Stage ' + st + ' · Level ' + stage.lvl + (stage.bigBoss ? ' · Chapter boss' : stage.boss ? ' · Boss' : '') })),
+          h('div.tiny.dim', { text: 'Stage ' + st + ' · Enemies level ' + stage.lvl + (stage.bigBoss ? ' · Chapter boss' : stage.boss ? ' · Boss' : '') })),
         open ? UI.stars(ss.stars, 18) : UI.icon('lock', 22)));
     })(st);
     p.appendChild(list);
@@ -119,7 +125,7 @@
     p.appendChild(h('div.row.pre-head', null,
       UI.btn('', 'dark iconbtn', function () { UI.go('campaign', { ch: prm.ch, hard: prm.hard }); }, { icon: 'back', sound: 'ui_back' }),
       h('div.grow', null, h('h2', { text: stage.name }),
-        h('div.small.dim', { text: 'Chapter ' + prm.ch + ' · Stage ' + prm.st + (prm.hard ? ' · Hard' : '') + ' · Level ' + stage.lvl })),
+        h('div.small.dim', { text: 'Chapter ' + prm.ch + ' · Stage ' + prm.st + (prm.hard ? ' · Hard' : '') + ' · Enemies level ' + stage.lvl })),
       UI.stars(ss.stars, 20)));
     var grid = h('div.grid.two');
     var foes = h('div.panel.pre-foes', null, h('div.tiny.caps.gold', { text: 'The enemy  ·  ' + D.chapters[prm.ch - 1].foe }));
@@ -144,25 +150,27 @@
     grid.appendChild(rew);
     p.appendChild(grid);
 
-    var tp = h('div.panel.pre-team', null, h('div.row.between.wrap', null, h('div.tiny.caps.gold', { text: 'Your team  ·  ' + team.length + ' of 4' }), powerLine(stage, team)));
+    var tp = h('div.panel.pre-team', null, h('div.row.between.wrap', null, h('div.tiny.caps.gold', { text: 'Your team  ·  ' + team.length + ' of 4' + levelsOf(team) }), powerLine(stage, team)));
+    /* press and hold, or right click: the hero's own page, and its back button comes back here */
+    function page(id) { UI.go('hero', { id: id, back: { name: 'prefight', params: prm, label: 'Team' } }); }
     var slots = h('div.team-slots');
     for (var i = 0; i < 4; i++) (function (i) {
       var id = team[i];
-      if (id) slots.appendChild(UI.heroCard(id, { level: S.level(id), sub: W.fmt(S.power(id)) + ' power', onclick: function () { team.splice(i, 1); S.setTeam(team); UI.refresh(); } }));
+      if (id) slots.appendChild(UI.heroCard(id, { level: S.level(id), sub: W.fmt(S.power(id)) + ' power', onhold: page, onclick: function () { team.splice(i, 1); S.setTeam(team); UI.refresh(); } }));
       else slots.appendChild(h('div.card.hero-card.emptyslot', null, UI.icon('plus', 28, { dim: 0.5 })));
     })(i);
     tp.appendChild(slots);
     var rest = S.ownedIds().filter(function (id) { return team.indexOf(id) < 0; }).sort(function (a, b) { return S.power(b) - S.power(a); });
     if (rest.length) {
-      tp.appendChild(h('div.tiny.dim', { style: 'margin:8px 0 4px', text: 'Tap a hero to move them in or out of the team.' }));
+      tp.appendChild(h('div.tiny.dim', { style: 'margin:8px 0 4px', text: 'Tap a hero to move them in or out of the team. Press and hold a hero (or right click) to open their page: train, gear, rank up.' }));
       var bench = h('div.bench');
       rest.forEach(function (id) {
-        bench.appendChild(UI.heroCard(id, { level: S.level(id), onclick: function () {
+        bench.appendChild(UI.heroCard(id, { level: S.level(id), onhold: page, onclick: function () {
           if (team.length >= 4) { UI.toast('The team is full. Tap a team member to take them out first.', true); return; }
           team.push(id); S.setTeam(team); UI.refresh(); } }));
       });
       tp.appendChild(bench);
-    } else tp.appendChild(h('div.tiny.dim', { style: 'margin-top:8px', text: 'Summon more heroes to change the team.' }));
+    } else tp.appendChild(h('div.tiny.dim', { style: 'margin-top:8px', text: 'Summon more heroes to change the team. Press and hold a hero (or right click) to open their page.' }));
     p.appendChild(tp);
     p.appendChild(h('div.pre-go', null,
       UI.btn('Fight', 'gold big wide', function () { W.Battle.start(stage, team.slice()); }, { icon: 'sword_crossed', iconSize: 26, off: !team.length, why: 'Put at least one hero in the team.', sound: 'wave_start' })));
@@ -174,6 +182,22 @@
     return n && S.unlocked(n.ch, n.st, n.hard) ? n : null;
   }
   /* o: { stage, result, out, team, host, replay() } */
+  /* The numbers after a fight: what each hero dealt, took, blocked and healed. The best in each column is gold. */
+  var NUMS = [['dealt', 'atk', 'Damage'], ['taken', 'hp', 'Taken'], ['blocked', 'def', 'Blocked'], ['healed', 'heal', 'Healed']];
+  function fightNumbers(result) {
+    var rows = result.stats, top = {};
+    NUMS.forEach(function (c) { top[c[0]] = Math.max.apply(null, rows.map(function (r) { return r[c[0]]; })); });
+    var box = h('div.panel.tight.res-nums', null,
+      h('div.row.between', null, h('div.tiny.caps.gold', { text: 'How the fight went' }), h('span.tiny.dim', { text: result.turns + (result.turns === 1 ? ' turn' : ' turns') })),
+      h('div.rn-row.rn-head', null, h('span.rn-name'), NUMS.map(function (c) { return h('span.rn-col', null, UI.icon(c[1], 16), h('span', { text: c[2] })); })));
+    rows.forEach(function (r) {
+      box.appendChild(h('div.rn-row' + (r.alive ? '' : '.fell'), null,
+        h('span.rn-name', null, UI.face(r.id, 26), h('span.nm', { text: D.heroes[r.id].name + (r.alive ? '' : ' (fell)') })),
+        NUMS.map(function (c) { var v = r[c[0]]; return h('span.rn-col' + (v > 0 && v === top[c[0]] ? '.gold' : ''), { text: W.fmt(v) }); })));
+    });
+    box.appendChild(h('div.tiny.dim', { style: 'margin-top:5px', text: 'Damage: health taken off the enemy. Taken: health this hero lost. Blocked: damage stopped by Defense and shields. Healed: health given back, and damage soaked by shields this hero gave.' }));
+    return box;
+  }
   UI.results = function (o) {
     var out = o.out, stage = o.stage, win = out.win;
     var box = h('div.results' + (win ? '.win' : '.lose'));
@@ -207,6 +231,7 @@
           h('div.tiny.dim', { text: S.level(id) >= D.maxLevel ? 'Highest level' : '+' + W.fmt(out.heroXp) + ' experience' }))));
     });
     inner.appendChild(heroes);
+    if (o.result && o.result.stats && o.result.stats.length) inner.appendChild(fightNumbers(o.result));
     if (out.item) {
       var it = out.item;
       inner.appendChild(h('div.panel.tight.res-item', { onclick: out.itemSold ? null : function () { UI.sfx('ui_tap'); UI.itemModal(it.id); } },
@@ -307,6 +332,7 @@
   UI.screen('settings', { nav: 'camp', render: function (p) {
     var s = S.d.settings;
     p.appendChild(UI.titleBar('Settings'));
+    p.appendChild(h('div.tiny.dim', { style: 'margin:-6px 0 8px', text: 'Tap the cog again to close Settings.' }));
     p.appendChild(h('div.panel', null, slider('Sound effects', 'sfx'), slider('Music', 'music'),
       h('div.set-row', null, h('span', { text: 'All sound' }), UI.btn(s.muted ? 'Off' : 'On', s.muted ? 'dark sm' : 'gold sm', function () { s.muted = !s.muted; S.save(); UI.applySound(); UI.refresh(); }, { icon: s.muted ? 'sound_off' : 'sound_on' }))));
     p.appendChild(UI.titleBar('Testing tools'));

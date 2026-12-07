@@ -109,6 +109,27 @@
   };
 
   /* ---------- Cards ---------- */
+  /* After a long press the finger lifts, and that must not count as a tap on whatever is under it now. */
+  function dropNextTap() {
+    function eat(e) { e.stopPropagation(); e.preventDefault(); off(); }
+    function menu(e) { e.preventDefault(); }
+    function off() { document.removeEventListener('click', eat, true); document.removeEventListener('pointerdown', off, true); document.removeEventListener('contextmenu', menu, true); }
+    document.addEventListener('click', eat, true); document.addEventListener('pointerdown', off, true); document.addEventListener('contextmenu', menu, true);
+  }
+  /* A long press, or a right click, on a card: a second action beside the tap. */
+  UI.onHold = function (el, fn) {
+    var timer = null, x0 = 0, y0 = 0, last = 0;
+    function clear() { if (timer) { clearTimeout(timer); timer = null; } }
+    function fire(pressed) { clear(); last = Date.now(); if (pressed) dropNextTap(); UI.sfx('ui_open'); fn(); }
+    el.addEventListener('pointerdown', function (e) {
+      if (e.button) return;
+      x0 = e.clientX; y0 = e.clientY; clear();
+      timer = setTimeout(function () { timer = null; fire(true); }, 450);
+    });
+    el.addEventListener('pointermove', function (e) { if (timer && (Math.abs(e.clientX - x0) > 10 || Math.abs(e.clientY - y0) > 10)) clear(); });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (n) { el.addEventListener(n, clear); });
+    el.addEventListener('contextmenu', function (e) { e.preventDefault(); if (Date.now() - last < 1000) return; fire(!!timer); });
+  };
   UI.heroCard = function (id, o) {
     o = o || {};
     var d = UI.unitDef(id), isHero = !!D.heroes[id], rar = isHero ? d.rarity : (d.boss ? 'epic' : 'common');
@@ -122,6 +143,7 @@
     if (o.sub) foot.appendChild(h('div.tiny.dim', { text: o.sub }));
     c.appendChild(foot);
     if (o.mark) c.appendChild(h('div.mark', null, UI.icon(o.mark, 34)));
+    if (o.onhold) UI.onHold(c, function () { o.onhold(id); });
     return c;
   };
   UI.itemIcon = function (it) {
@@ -169,6 +191,7 @@
   UI.closeModals = function () { $('modal-root').textContent = ''; };
 
   /* ---------- Top bar and bottom bar ---------- */
+  function isSet(n) { return n === 'settings' || n === 'testing'; }
   UI.top = function () {
     var t = $('top'); t.textContent = '';
     var d = S.d;
@@ -179,7 +202,13 @@
     t.appendChild(h('div.grow'));
     t.appendChild(UI.chip('silver', W.fmt(d.silver), function () { UI.toast('Silver: win fights and sell gear. It trains heroes and upgrades gear.'); }));
     t.appendChild(UI.chip('mat_base', String(d.mats.base), function () { UI.sfx('ui_tap'); UI.go('summon'); }));
-    t.appendChild(h('button.btn.dark.iconbtn', { type: 'button', onclick: function () { UI.sfx('ui_open'); UI.go('settings'); } }, UI.icon('cog', 22)));
+    /* The cog opens Settings, and the same cog closes it again, back to where the player was. */
+    var inSet = !!UI.cur && isSet(UI.cur.name);
+    t.appendChild(h('button.btn.iconbtn' + (inSet ? '.gold' : '.dark'), { type: 'button', title: inSet ? 'Close Settings' : 'Settings', onclick: function () {
+      if (!inSet) { UI.sfx('ui_open'); UI.go('settings'); return; }
+      var b = UI.setFrom || { name: 'camp', params: {} };
+      UI.sfx('ui_back'); UI.go(b.name, b.params);
+    } }, UI.icon('cog', 22)));
   };
   var NAV = [['camp', 'home', 'Camp'], ['campaign', 'campaign', 'Campaign'], ['heroes', 'heroes', 'Heroes'], ['gear', 'chest', 'Gear'], ['summon', 'summon', 'Summon']];
   UI.nav = function (on) {
@@ -209,6 +238,8 @@
   UI.go = function (name, params) {
     var def = UI.screens[name]; if (!def) { console.warn('no screen', name); return; }
     if (UI.cur && UI.screens[UI.cur.name].leave) { try { UI.screens[UI.cur.name].leave(); } catch (e) {} }
+    /* remember the screen Settings was opened from, so the cog can go back to it */
+    if (isSet(name)) { if (UI.cur && !isSet(UI.cur.name)) UI.setFrom = UI.cur; } else UI.setFrom = null;
     UI.prev = UI.cur; UI.cur = { name: name, params: params || {} };
     render(true);
   };

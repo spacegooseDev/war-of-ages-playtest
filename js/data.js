@@ -495,6 +495,7 @@
     charm:  { name: 'Charm',  icon: 'charm',      main: null }
   };
   D.slotOrder = ['weapon', 'helm', 'armor', 'charm'];
+  D.gearTiers = 6;
   D.sets = {
     raider:     { name: 'Raider',     icon: 'set_raider',     stat: 'atkPct', val: 12, desc: '2 pieces: Attack +12%' },
     shieldwall: { name: 'Shieldwall', icon: 'set_shieldwall', stat: 'defPct', val: 12, desc: '2 pieces: Defense +12%' },
@@ -569,7 +570,7 @@
   /* The names are working names. */
   D.mats = {
     base:    { name: 'Base material',   short: 'Base',     icon: 'mat_base',   desc: 'Sets how many heroes a summon brings.' },
-    rarity:  { name: 'Rarity material', short: 'Rarity',   icon: 'mat_rarity', desc: 'Raises the chance of Epic and Legendary heroes. A full load makes every hero at least Epic.' },
+    rarity:  { name: 'Rarity material', short: 'Rarity',   icon: 'mat_rarity', desc: 'Raises the chance of Epic and Legendary heroes. It is loaded for each hero in the summon. A full load makes every hero at least Epic.' },
     age:     { name: 'Age material',    short: 'Age',      icon: 'mat_age',    desc: 'Raises the chance of heroes from the Age you pick, 75% at most. It has nothing to choose between until a second Age opens.' },
     sigil:   { name: 'Sigil',           short: 'Sigil',    icon: 'sigil',      desc: 'The rarest material. Every hero in the summon is Epic or Legendary, and each miss raises the Legendary chance.' },
     remnant: { name: 'Remnants',        short: 'Remnants', icon: 'remnant',    desc: 'Left over when a spare copy of a hero is broken down. Trade them for summoning materials.' }

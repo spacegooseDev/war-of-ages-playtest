@@ -25,7 +25,7 @@
       account: { lvl: 1, xp: 0 }, silver: 300, mats: newMats(D.rewards.start),
       heroes: {}, items: [], nextItem: 1, stages: {}, team: D.starters.slice(),
       summon: { miss: 0, newFirst: true, count: 0 }, tune: {},
-      settings: { sfx: 0.8, music: 0.5, muted: false, speed: 1, auto: false },
+      settings: { sfx: 0.8, music: 0.5, muted: false, speed: 1, auto: false, junk: { common: 6, rare: 0, epic: 0, legendary: 0, upgraded: false } },
       stats: { fights: 0, wins: 0, silver: 0, gear: 0 }, seen: {}, horde: freshHorde() };
     D.starters.forEach(function (id) { d.heroes[id] = { lvl: 1, xp: 0, rank: 0, copies: 0 }; });
     return d;
@@ -180,10 +180,11 @@
   };
   S.summonInfo = function (rc) {
     var c = D.summon, m = S.d.mats; rc = S.cleanRecipe(rc);
-    var cost = { base: rc.heroes * c.basePerHero, rarity: rc.rarity, sigil: rc.sigil ? c.sigil.need : 0 };
+    /* The rarity load is for each hero, so more heroes at the same chances use more of it. */
+    var cost = { base: rc.heroes * c.basePerHero, rarity: rc.rarity * rc.heroes, sigil: rc.sigil ? c.sigil.need : 0 };
     if (rc.sigil && (rc.heroes < c.maxHeroes || rc.rarity < c.gauge)) return { ok: false, cost: cost, recipe: rc, why: 'A Sigil works only when every material is filled to the top.' };
     if (m.base < cost.base) return { ok: false, cost: cost, recipe: rc, why: 'You need ' + (cost.base - m.base) + ' more base material. The first win on each stage pays it.' };
-    if (m.rarity < cost.rarity) return { ok: false, cost: cost, recipe: rc, why: 'You need ' + (cost.rarity - m.rarity) + ' more rarity material.' };
+    if (m.rarity < cost.rarity) return { ok: false, cost: cost, recipe: rc, why: 'You need ' + (cost.rarity - m.rarity) + ' more rarity material' + (rc.heroes > 1 ? ': ' + rc.rarity + ' for each of ' + rc.heroes + ' heroes.' : '.') };
     if (m.sigil < cost.sigil) return { ok: false, cost: cost, recipe: rc, why: 'You have no Sigil. The boss at the end of each chapter pays one.' };
     return { ok: true, cost: cost, recipe: rc };
   };
@@ -303,6 +304,24 @@
     it.on = heroId; it.fresh = false; S.save(); return true;
   };
   S.unequip = function (itemId) { var it = S.item(itemId); if (!it) return false; it.on = null; S.save(); return true; };
+  S.unequipAll = function (heroId) {
+    var n = 0; S.d.items.forEach(function (it) { if (it.on === heroId) { it.on = null; n++; } });
+    if (n) S.save(); return n;
+  };
+  /* What "Sell junk" picks: pieces nobody wears, by the player's own rules. For each rarity the rule is the highest
+     tier that counts as junk (0 keeps them all). Upgraded pieces are kept unless the player switches that on. */
+  S.junkRules = function () {
+    var j = S.d.settings.junk; if (!j || typeof j !== 'object') j = S.d.settings.junk = { common: 6, rare: 0, epic: 0, legendary: 0, upgraded: false };
+    D.rarityOrder.forEach(function (r) { j[r] = W.clamp(Math.round(j[r]) || 0, 0, D.gearTiers); });
+    j.upgraded = !!j.upgraded; return j;
+  };
+  S.junk = function () { var j = S.junkRules(); return S.d.items.filter(function (it) { return !it.on && it.tier <= j[it.rarity] && (j.upgraded || !it.lvl); }); };
+  S.sellJunk = function () {
+    var list = S.junk(), total = 0; if (!list.length) return { n: 0, silver: 0 };
+    list.forEach(function (it) { total += S.sellValue(it); });
+    S.d.silver += total; S.d.items = S.d.items.filter(function (it) { return list.indexOf(it) < 0; }); S.save();
+    return { n: list.length, silver: total };
+  };
   S.upgradeInfo = function (it) {
     if (!it) return { ok: false };
     if (it.lvl >= D.gearMaxLevel) return { ok: false, cost: 0, why: 'Fully upgraded.' };

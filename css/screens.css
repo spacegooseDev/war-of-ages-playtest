@@ -150,3 +150,37 @@ input.range { flex: 1 1 auto; min-width: 0; height: 28px; accent-color: #d7a440;
 .profile-chip .tiny { white-space: nowrap; } .profile-chip > div:last-child { flex: 0 1 auto; }
 #top .chip { flex: 0 0 auto; } #top .iconbtn { flex: 0 0 auto; }
 @media (max-width: 400px) { .profile-chip .bar { width: 54px; } .profile-chip .nm { max-width: 26vw; } #top { gap: 6px; } #top .chip { padding: 0 8px 0 4px; font-size: 14px; } }
+
+/* The gear bag: filters, order and the junk rules */
+.gear-picks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
+.pick-box { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+select.pick { width: 100%; min-width: 0; padding: 7px 8px; border-radius: 7px; border: 1px solid #05070a; background: rgba(20,26,34,0.92); color: var(--bone); font: inherit; font-size: 16px; -webkit-appearance: none; appearance: none; }
+.pick-box.on select.pick { border-color: rgba(215,164,64,0.75); color: #f1d589; }
+.gear-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.gear-set-head { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin: 12px 0 6px; }
+.chip.over { border-color: rgba(200,70,60,0.8); color: #f0b0a6; }
+.junk-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid rgba(255,255,255,0.06); }
+.junk-row .iconbtn { width: 34px; height: 34px; min-height: 34px; }
+.junk-val { min-width: 92px; text-align: center; }
+@media (max-width: 560px) { .gear-picks { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* The numbers after a fight */
+.res-nums .rn-row { display: flex; align-items: center; gap: 4px; padding: 3px 0; }
+.res-nums .rn-row + .rn-row { border-top: 1px solid rgba(255,255,255,0.06); }
+.rn-name { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 6px; }
+.rn-name .nm { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rn-col { flex: 0 0 50px; text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; }
+.rn-col.gold { font-weight: 700; }
+.rn-head .rn-col { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: 0.04em; }
+.rn-row.fell { opacity: 0.62; }
+/* press and hold on a hero card: no system menu for the picture */
+.hero-card { -webkit-touch-callout: none; }
+.hero-card img.portrait { pointer-events: none; -webkit-user-drag: none; }
+/* Junk rules on a sideways phone: two columns, so the Done button stays on the screen */
+@media (orientation: landscape) and (max-height: 520px) {
+  .modal.junkmodal { width: min(760px, 100%); }
+  .junkmodal .modal-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 18px; align-items: center; }
+  .junkmodal .modal-body > p { grid-column: 1 / -1; margin-bottom: 2px !important; }
+  .junkmodal .modal-body > .res-note { margin-top: 0 !important; }
+  .junkmodal .actions { margin-top: 6px; }
+}

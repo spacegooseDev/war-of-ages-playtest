@@ -23,7 +23,7 @@
     var c = D.summon, m = S.d.mats;
     if (!load.heroes) load.heroes = Math.floor(m.base / c.basePerHero);
     load.heroes = W.clamp(load.heroes, 1, c.maxHeroes);
-    load.rarity = W.clamp(load.rarity, 0, Math.min(c.gauge, m.rarity));
+    load.rarity = W.clamp(load.rarity, 0, Math.min(c.gauge, Math.floor(m.rarity / load.heroes)));
     if (load.sigil && (load.heroes < c.maxHeroes || load.rarity < c.gauge || m.sigil < c.sigil.need)) load.sigil = false;
   }
   /* The dot on the Summon tab: there is enough base material for a full summon. */
@@ -86,7 +86,7 @@
     var box = h('div.panel.su-recipe');
     box.appendChild(h('div.row.between', { style: 'margin-bottom:4px' }, h('div.tiny.caps.gold', { text: 'Load the summon' }),
       h('div.row', { style: 'gap:6px' },
-        UI.btn('Fill', 'dark sm', function () { load.heroes = W.clamp(Math.floor(m.base / c.basePerHero), 1, c.maxHeroes); load.rarity = Math.min(c.gauge, m.rarity); UI.refresh(); }),
+        UI.btn('Fill', 'dark sm', function () { load.heroes = W.clamp(Math.floor(m.base / c.basePerHero), 1, c.maxHeroes); load.rarity = Math.min(c.gauge, Math.floor(m.rarity / load.heroes)); UI.refresh(); }),
         UI.btn('Clear', 'dark sm', function () { load.heroes = 1; load.rarity = 0; load.sigil = false; UI.refresh(); }))));
 
     /* Base material: how many heroes */
@@ -98,14 +98,14 @@
     box.appendChild(row('base', D.mats.base.name, c.basePerHero + ' for each hero, ' + c.maxHeroes + ' heroes at most. This summon uses ' + load.heroes * c.basePerHero + '.', pips));
 
     /* Rarity material: the chance of better heroes */
-    var gauge = h('div.su-gauge');
+    var gauge = h('div.su-gauge'), can = Math.min(c.gauge, Math.floor(m.rarity / load.heroes));
     for (var j = 1; j <= c.gauge; j++) (function (n) {
-      gauge.appendChild(h('button.su-seg' + (n <= load.rarity ? '.on' : '') + (n > m.rarity ? '.short' : ''), { type: 'button', onclick: function () {
+      gauge.appendChild(h('button.su-seg' + (n <= load.rarity ? '.on' : '') + (n > can ? '.short' : ''), { type: 'button', onclick: function () {
         var want = n === load.rarity ? n - 1 : n;
-        if (want > m.rarity) { UI.sfx('ui_error'); UI.toast('You have ' + m.rarity + ' rarity material.', true); want = m.rarity; } else UI.sfx('ui_tap');
+        if (want > can) { UI.sfx('ui_error'); UI.toast('You have ' + m.rarity + ' rarity material' + (load.heroes > 1 ? ': enough for ' + can + ' each for ' + load.heroes + ' heroes.' : '.'), true); want = can; } else UI.sfx('ui_tap');
         load.rarity = want; UI.refresh(); } }));
     })(j);
-    box.appendChild(row('rarity', D.mats.rarity.name, 'Loaded: ' + load.rarity + ' of ' + c.gauge + '. More means better chances. A full load makes every hero at least Epic.', gauge));
+    box.appendChild(row('rarity', D.mats.rarity.name, 'Loaded: ' + load.rarity + ' of ' + c.gauge + ' for each hero. This summon uses ' + load.rarity * load.heroes + '. More means better chances. A full load makes every hero at least Epic.', gauge));
 
     /* Age material: nothing to choose between yet */
     box.appendChild(h('div.su-row.off', null, h('div.su-row-head', null, UI.icon('mat_age', 36),
@@ -114,7 +114,7 @@
 
     /* The Sigil */
     var full = load.heroes === c.maxHeroes && load.rarity === c.gauge, have = m.sigil >= c.sigil.need;
-    var sigWhy = !have ? 'You have no Sigil. The boss at the end of each chapter pays one.' : 'A Sigil works only when every material is filled to the top: ' + c.maxHeroes + ' heroes and ' + c.gauge + ' rarity material.';
+    var sigWhy = !have ? 'You have no Sigil. The boss at the end of each chapter pays one.' : 'A Sigil works only when every material is filled to the top: ' + c.maxHeroes + ' heroes and ' + c.gauge + ' rarity material for each of them (' + c.maxHeroes * c.gauge + ').';
     box.appendChild(row('sigil', D.mats.sigil.name, 'The rarest material. It needs every material filled to the top, and then it takes over: every hero is Epic or Legendary.',
       h('div.row', null, UI.btn(load.sigil ? 'Sigil in use' : 'Use a Sigil', load.sigil ? 'gold sm' : 'dark sm', function () { load.sigil = !load.sigil; UI.refresh(); }, { icon: 'sigil', off: !load.sigil && !(full && have), why: sigWhy }),
         h('span.tiny.dim', { text: load.sigil ? 'Uses ' + c.sigil.need + '.' : full && have ? 'Ready.' : !have ? 'None yet.' : 'Fill the materials first.' }))));
@@ -197,7 +197,7 @@
     if (!lastTry) return null;
     var t = lastTry, n = t.heroes, rc = t.recipe;
     return h('div.su-try', null,
-      h('div.tiny.caps.gold', { text: W.fmt(t.summons) + ' summons, ' + plural(rc.heroes, 'hero', 'heroes') + ' each, ' + (rc.sigil ? 'with a Sigil' : 'rarity material ' + rc.rarity + ' of ' + D.summon.gauge) }),
+      h('div.tiny.caps.gold', { text: W.fmt(t.summons) + ' summons, ' + plural(rc.heroes, 'hero', 'heroes') + ' each, ' + (rc.sigil ? 'with a Sigil' : 'rarity material ' + rc.rarity + ' of ' + D.summon.gauge + ' for each hero') }),
       h('div.row.wrap', { style: 'gap:6px;margin:5px 0' }, UI.tag('Rare ' + pct(t.tot.rare / n), 'rare'), UI.tag('Epic ' + pct(t.tot.epic / n), 'epic'), UI.tag('Legendary ' + pct(t.tot.legendary / n), 'legendary')),
       h('div.small.dim', { text: 'Legendaries for each summon: ' + (t.tot.legendary / t.summons).toFixed(2) + '. Summons with no Legendary: ' + pct(t.dry / t.summons) + '. Longest run without one: ' + t.worst + '.' }));
   }
@@ -205,7 +205,7 @@
   UI.screen('testing', { nav: 'camp', render: function (p) {
     var s = S.d.settings, c = D.summon;
     p.appendChild(h('div.row.pre-head', null,
-      UI.btn('', 'dark iconbtn', function () { UI.go('camp'); }, { icon: 'back', sound: 'ui_back' }),
+      UI.btn('', 'dark iconbtn', function () { UI.go(UI.prev && UI.prev.name === 'settings' ? 'settings' : 'camp'); }, { icon: 'back', sound: 'ui_back' }),
       h('div.grow', null, h('h2', { text: 'Testing tools' }), h('div.small.dim', { text: 'For play-testers. Skip the grind, jump ahead, and change the numbers without waiting for a new build.' }))));
 
     p.appendChild(UI.titleBar('Give myself'));
