@@ -805,6 +805,14 @@
 
   /* ---------- Patch notes: what changed in each build, newest first. Shown from the camp and from Settings. ---------- */
   D.patchNotes = [
+    { v: '0.14.3', date: '7 Dec 2026', title: 'Jarl faces the fight', items: [
+      'Jarl Hrafn\'s painted figure now stands turned toward the enemy, weapon in both hands. Before, he faced you.',
+      'His card and his round face are new and sharper.'
+    ] },
+    { v: '0.14.2', date: '7 Dec 2026', title: 'A painted Jarl', items: [
+      'Jarl Hrafn is the first hero with painted art: a new card, a new face and a new standing figure, on the hero screens and in both kinds of fight.',
+      'The other heroes keep their drawn look for now. A painted figure moves as one piece, so it is a little stiffer in a fight than the drawn ones.'
+    ] },
     { v: '0.14.1', date: '7 Dec 2026', title: 'Fixes', items: [
       'Eira\'s Poultice now removes a harm from the same ally it heals. Before, it could heal one hero and take the harm off another.',
       'Results screen: giving the piece you just won to a hero no longer starts the same fight again.',

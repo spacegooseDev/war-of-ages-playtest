@@ -87,6 +87,7 @@
   }
   var pcache = {};
   function portrait(id, w, hh) {
+    var painted = W.Pictures ? W.Pictures.url(id, w === hh ? 'face' : 'card') : ''; if (painted) return painted;   /* a painted hero: the picture file itself */
     var key = id + '|' + w + '|' + hh; if (pcache[key]) return pcache[key];
     var dpr = W.DPR || 1, c = document.createElement('canvas'); c.width = Math.round(w * dpr); c.height = Math.round(hh * dpr);
     var ctx = c.getContext('2d'), ok = false; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -98,6 +99,13 @@
   }
   UI.portraitUrl = function (id) { return portrait(id, 144, 180); };   /* tall card picture */
   UI.faceUrl = function (id) { return portrait(id, 88, 88); };         /* square face */
+  /* A hero's painted card or face has just loaded: put it into any picture of that hero already on the page. */
+  UI.pictureReady = function (id, kind) {
+    var old = pcache[id + (kind === 'face' ? '|88|88' : '|144|180')], now = W.Pictures ? W.Pictures.url(id, kind) : '', list, i;
+    if (!old || !now) return;
+    list = document.querySelectorAll('img');
+    for (i = 0; i < list.length; i++) if (list[i].getAttribute('src') === old) list[i].src = now;
+  };
   UI.face = function (id, size, cls) { return h('img.face' + (cls ? '.' + cls : ''), { src: UI.faceUrl(id), width: size, height: size, alt: '', draggable: 'false' }); };
   UI.avatar = function (size, avatarId, borderId) {
     var p = S.d.profile, el = h('div.avatar', { style: 'width:' + size + 'px;height:' + size + 'px' });

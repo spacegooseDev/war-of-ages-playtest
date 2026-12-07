@@ -13,6 +13,7 @@
  *   ids(), has(id), info(id), timing
  *   draw(ctx, id, o)      o = {x,y,h,facing,pose,t,time,alpha,flash,tint}
  *   portrait(ctx, id, x, y, w, h)
+ *   picture(id, def)      a painted standing picture in place of the puppet (see "painted figures")
  *   warm(ids, h)          pre-bake caches
  *   part(name, drawFn, opts)  add a new piece of kit (see PARTS below)
  *
@@ -1508,6 +1509,93 @@ function portrait(ctx, id, x, y, w, h) {
   ctx.restore();
 }
 
+/* ---------------------------------------------------------------- painted figures
+ * A unit can have one painted standing picture in place of the jointed puppet. A picture cannot
+ * bend, so each pose is a move of the whole picture: a breath, a lunge, a lean, a hop, a fall.
+ * picture(id, { img, feet: [x, y], tall, hand: [x, y] }): feet is the middle of the soles, tall is
+ * crown to soles and hand is where a cast glows, all in the picture's own pixels. */
+var pics = {}, picWork = null;
+/* The colour pass has a canvas of its own, so nothing it sets or draws can reach the one the drawn figures share. */
+function ensurePicWork(w, h) {
+  if (!picWork || picWork.width < w || picWork.height < h) picWork = mk(Math.max(w, picWork ? picWork.width : 0, 64), Math.max(h, picWork ? picWork.height : 0, 64));
+}
+function picPose(pose, t, time, seed) {
+  var s = seed % 100 / 100 * TAU, m = { dx: 0, dy: 0, rot: 0, sx: 1, sy: 1, glow: 0, dark: 0, rest: 0, lying: 1 }, q, w, hq;
+  if (pose === 'attack') {                                   /* draw back, lunge, come back */
+    q = clamp(t / TIMING.attack.dur, 0, 1); hq = TIMING.attack.hit / TIMING.attack.dur;
+    if (q < hq * 0.55) { w = sm(q / (hq * 0.55)); m.dx = -3.5 * w; m.rot = -0.07 * w; }
+    else if (q < hq) { w = eIn((q - hq * 0.55) / (hq * 0.45)); m.dx = lerp(-3.5, 15, w); m.rot = lerp(-0.07, 0.13, w); }
+    else { w = sm((q - hq) / (1 - hq)); m.dx = 15 * (1 - w); m.rot = 0.13 * (1 - w); }
+  } else if (pose === 'cast') {                              /* a small rise, with the glow at the hand */
+    q = clamp(t / TIMING.cast.dur, 0, 1); w = Math.sin(q * PI);
+    m.dy = -3 * w; m.rot = -0.035 * w; m.glow = Math.pow(w, 1.5);
+  } else if (pose === 'hit') {                               /* knocked back */
+    q = clamp(t / TIMING.hit.dur, 0, 1); w = (1 - q) * (1 - q);
+    m.dx = -4 * w; m.rot = -0.11 * w;
+  } else if (pose === 'dead') {                              /* buckles, falls on its back and stays down, as the drawn ones do */
+    if (t < 0.28) { w = eOut(clamp(t / 0.28, 0, 1)); m.rot = 0.1 * w; m.dx = 1.5 * w; }
+    else {
+      w = eIn(clamp((t - 0.28) / 0.57, 0, 1));
+      m.rot = lerp(0.1, -1.5, w) + (t > 0.85 ? Math.sin(clamp((t - 0.85) / 0.25, 0, 1) * PI) * 0.045 : 0);   /* a small bounce as it lands */
+      m.dx = lerp(1.5, 44, w); m.sx = lerp(1, 0.5, w); m.rest = w; m.dark = 0.32 * w; m.lying = 1 + 1.4 * w;
+    }
+  } else if (pose === 'victory') {                           /* two hops */
+    q = clamp(t / TIMING.victory.dur, 0, 1);
+    m.dy = -6 * Math.abs(Math.sin(q * TAU)) * (1 - q * 0.35); m.rot = 0.03 * Math.sin(q * TAU);
+  } else if (pose === 'walk') {                              /* a step-by-step bob */
+    q = (t / TIMING.walk.dur) % 1;
+    m.dy = -1.4 * Math.abs(Math.sin(q * TAU)); m.rot = 0.03 * Math.sin(q * TAU);
+  } else {                                                   /* standing: breathing and a slow sway */
+    m.sy = 1 + Math.sin(time * 1.55 + s) * 0.006; m.rot = Math.sin(time * 0.55 + s * 1.3) * 0.006;
+  }
+  return m;
+}
+function drawPicture(ctx, id, o) {
+  o = o || {};
+  var p = pics[id], u = resolve(id), dpr = dprNow(), facing = o.facing === -1 ? -1 : 1;
+  var h = +o.h > 0 ? +o.h : 150, H = h * u.cfg.heightScale, Sc = H / 100, k = H / p.tall;   /* k: screen size of one picture pixel */
+  var pose = TIMING[o.pose] || o.pose === 'idle' ? o.pose : 'idle', t = +o.t || 0, time = +o.time || 0;
+  var m = picPose(pose, t, time, u.cfg.seed);
+  var a = o.alpha == null ? 1 : clamp(+o.alpha, 0, 1);
+  if (a <= 0) return;
+  var x = +o.x || 0, y = +o.y || 0, sw = 0, sh = 0;
+  if (o.flash > 0 || o.tint || m.dark > 0) {                 /* colour only the figure: paint over a copy of it */
+    sw = Math.min(4096, Math.max(1, Math.ceil(p.w * k * dpr))); sh = Math.min(4096, Math.max(1, Math.ceil(p.h * k * dpr)));
+    ensurePicWork(sw, sh);
+    var g = picWork.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
+    g.clearRect(0, 0, sw + 2, sh + 2);
+    g.imageSmoothingQuality = 'high'; g.drawImage(p.img, 0, 0, sw, sh);
+    g.globalCompositeOperation = 'source-atop';
+    if (m.dark > 0) { g.globalAlpha = m.dark; g.fillStyle = '#0a0d14'; g.fillRect(0, 0, sw, sh); }
+    if (o.tint) { g.globalAlpha = 0.35; g.fillStyle = o.tint; g.fillRect(0, 0, sw, sh); }
+    if (o.flash > 0) { g.globalAlpha = clamp(+o.flash, 0, 1); g.fillStyle = '#ffffff'; g.fillRect(0, 0, sw, sh); }
+    g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+  }
+  var shW = 44 * Sc * m.lying * 1.25, shH = 9 * Sc, fx = x + facing * m.dx * Sc;
+  var mid = x + facing * (m.dx * Sc * 0.5 + m.rest * (m.dx * Sc * 0.5 - H * 0.5));   /* the middle of where it stands, or lies */
+  var lift = m.rest > 0 && m.rot < 0 ? p.feet[0] * k * m.sx * Math.sin(-m.rot) * m.rest : 0;   /* lying down, its under side rests on the ground */
+  ctx.save();
+  try {
+    ctx.globalAlpha = a;
+    ctx.drawImage(sprite('shadow'), mid - shW / 2, y - shH / 2, shW, shH);
+    ctx.save();
+    try {
+      ctx.translate(fx, y + m.dy * Sc - lift); ctx.rotate(m.rot * facing); ctx.scale(facing * k * m.sx, k * m.sy);
+      ctx.imageSmoothingQuality = 'high';
+      if (sw) ctx.drawImage(picWork, 0, 0, sw, sh, -p.feet[0], -p.feet[1], p.w, p.h);
+      else ctx.drawImage(p.img, -p.feet[0], -p.feet[1], p.w, p.h);
+    } finally { ctx.restore(); }
+    if (!o.bare) { ctx.globalAlpha = a * 0.55; ctx.drawImage(sprite('haze'), mid - shW * 0.75, y - shH * 1.1, shW * 1.5, shH * 1.6); }
+    if (m.glow > 0.02 && p.hand) {
+      var ac = u.pal.accent, gr = (6 + m.glow * 8) * Sc;
+      var gx = fx + facing * (p.hand[0] - p.feet[0]) * k, gy = y + m.dy * Sc + (p.hand[1] - p.feet[1]) * k;
+      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a * m.glow * 0.9;
+      ctx.drawImage(sprite('glow:' + (ac[0] | 0) + ',' + (ac[1] | 0) + ',' + (ac[2] | 0)), gx - gr, gy - gr, gr * 2, gr * 2);
+    }
+  } finally { ctx.restore(); }
+}
+
 /* ---------------------------------------------------------------- public API */
 function build(id, cfg) {
   var c = normalize(id, cfg);
@@ -1535,9 +1623,25 @@ var API = {
     return { heightScale: u.cfg.heightScale, attackKind: u.cfg.attackKind, projectile: u.cfg.projectile, accent: '#' + ((1 << 24) + (Math.round(a[0]) << 16) + (Math.round(a[1]) << 8) + Math.round(a[2])).toString(16).slice(1) };
   },
   draw: function (ctx, id, o) {
+    if (pics[id]) {
+      try { drawPicture(ctx, id, o); return; }
+      catch (e) {
+        warn('pic' + id, 'picture failed for ' + id + ', back to the drawn figure: ' + e.message); delete pics[id];
+        try { if (WOA.Pictures && WOA.Pictures.drop) WOA.Pictures.drop(id); } catch (e2) {}   /* its card and face go back too */
+      }
+    }
     try { drawUnit(ctx, id, o); }
     catch (e) { warn('draw' + id + e.message, 'draw failed for ' + id + ': ' + e.message); try { ctx.restore(); } catch (e2) {} drawFallback(ctx, o || {}); }
   },
+  /* give a unit a painted standing picture (see "painted figures" above); no img takes it away again */
+  picture: function (id, def) {
+    id = String(id);
+    var im = def && def.img, iw = im ? im.naturalWidth || im.width : 0, ih = im ? im.naturalHeight || im.height : 0, f = def && def.feet || [];
+    if (!(iw > 0 && ih > 0 && def.tall > 0)) { delete pics[id]; return API; }
+    pics[id] = { img: im, w: iw, h: ih, feet: [f[0] >= 0 ? +f[0] : iw / 2, f[1] >= 0 ? +f[1] : ih], tall: +def.tall, hand: def.hand ? [+def.hand[0], +def.hand[1]] : null };
+    return API;
+  },
+  hasPicture: function (id) { return !!pics[id]; },
   portrait: function (ctx, id, x, y, w, h) {
     try { portrait(ctx, id, x, y, w, h); }
     catch (e) { warn('portrait' + id, 'portrait failed for ' + id + ': ' + e.message); }
@@ -1547,7 +1651,7 @@ var API = {
       ids = ids || order; h = +h || 150;
       var dpr = dprNow();
       for (var i = 0; i < ids.length; i++) {
-        var u = units[ids[i]]; if (!u) continue;
+        var u = units[ids[i]]; if (!u || pics[ids[i]]) continue;   /* a painted hero needs no drawn kit */
         var Sp = quantS(h * u.cfg.heightScale / 100 * dpr);
         getKit(u, Sp, -1); getKit(u, Sp, 1);
       }
