@@ -805,6 +805,19 @@
 
   /* ---------- Patch notes: what changed in each build, newest first. Shown from the camp and from Settings. ---------- */
   D.patchNotes = [
+    { v: '0.14.0', date: '7 Dec 2026', title: 'Advanced sets and a bigger bag', items: [
+      'Four new gear sets, nine in all. Boar is a new basic set: 2 pieces give Attack +6% and Health +6%, and every pair counts, as with the other basic sets.',
+      'Three sets are advanced: Longship, Anvil and Wellspring. They give nothing for 2 or 3 pieces. When one hero wears all 4 (weapon, helm, armor and charm), they give a much bigger bonus. Longship: Attack +30% and Critical chance +15%. Anvil: Defense +30% and Health +20%. Wellspring: Speed +25% and Health +20%.',
+      'Advanced sets have a gold ring on their icon.',
+      'On Normal, 85 in 100 pieces that drop are from basic sets. On Hard, 70 in 100 are from advanced sets. Within each kind, every set is equally likely. Gifts for winning stages have not changed.',
+      'The five sets you already had work exactly as before.',
+      'Speed counts in the Campaign only. Horde Defense does not use it, so Raven and the Speed part of Wellspring do nothing there.',
+      'A full bag no longer sells the gear a fight drops. A piece that does not fit is held for you, with no limit on how many. Held pieces cannot be worn or upgraded. On the Gear screen you can keep one (if the bag has room) or sell it, or use Keep all that fit and Sell all held.',
+      'If your bag was already over its limit, every piece stays where it is. Nothing was moved or sold.',
+      'Buy more bag space on the Gear screen with Silver, 20 places at a time, up to 200 places. The first 20 cost 8,000 Silver, and each purchase costs more than the last: 15,000, 25,000, 40,000, 60,000 and 90,000.',
+      'Auto continue stops when a piece is held, as it stopped before when the bag was full. Selling junk after a battle still only sells from the bag.',
+      'Equip best now counts sets, and it never breaks up a full advanced set. The Better and Weaker tags on gear count what the swap does to your sets too.',
+      'Results screen: on a narrow phone the Auto continue choices no longer cut off the words Next stage.'] },
     { v: '0.13.0', date: '7 Dec 2026', title: 'Eight new heroes and three classes', items: [
       'Eight new heroes, 25 in all. Two are Legendary and are not Attack heroes: Arnbjorg (Defense) and Ingunn (Support). They come from summoning, like the other Legendaries.',
       'The first Uncommon and Common heroes: Grim, Finn and Vigdis (Uncommon), and Toke, Dagny and Stein (Common). They are not summoned. Each joins you the first time you win one Campaign stage, and the Heroes screen says which stage. Stages you had already won count, so those heroes have joined you now.',
@@ -906,14 +919,29 @@
   /* A new player chooses every skill by hand until this stage of chapter 1 is beaten; then the Auto button opens.
      The number is a stand-in. */
   D.learn = { hand: 5 };
+  /* Gear sets. A basic set gives its bonus for every 2 pieces, so four slots can hold two pairs. An advanced set gives
+     nothing for 2 or 3 pieces: its bonus counts once, when one hero wears all four pieces (weapon, helm, armor and charm).
+     A set may raise two numbers. Stand-ins: every name and number of the four sets added in 0.14.0. */
   D.sets = {
-    raider:     { name: 'Raider',     icon: 'set_raider',     stat: 'atkPct', val: 12, desc: '2 pieces: Attack +12%' },
-    shieldwall: { name: 'Shieldwall', icon: 'set_shieldwall', stat: 'defPct', val: 12, desc: '2 pieces: Defense +12%' },
-    bear:       { name: 'Bear',       icon: 'set_bear',       stat: 'hpPct',  val: 12, desc: '2 pieces: Health +12%' },
-    raven:      { name: 'Raven',      icon: 'set_raven',      stat: 'spdPct', val: 10, desc: '2 pieces: Speed +10%' },
-    wolf:       { name: 'Wolf',       icon: 'set_wolf',       stat: 'crit',   val: 12, desc: '2 pieces: Critical chance +12%' }
+    raider:     { name: 'Raider',     icon: 'set_raider',     grade: 'basic',    bonuses: [{ stat: 'atkPct', val: 12 }], desc: '2 pieces: Attack +12%' },
+    shieldwall: { name: 'Shieldwall', icon: 'set_shieldwall', grade: 'basic',    bonuses: [{ stat: 'defPct', val: 12 }], desc: '2 pieces: Defense +12%' },
+    bear:       { name: 'Bear',       icon: 'set_bear',       grade: 'basic',    bonuses: [{ stat: 'hpPct', val: 12 }], desc: '2 pieces: Health +12%' },
+    raven:      { name: 'Raven',      icon: 'set_raven',      grade: 'basic',    bonuses: [{ stat: 'spdPct', val: 10 }], desc: '2 pieces: Speed +10%' },
+    wolf:       { name: 'Wolf',       icon: 'set_wolf',       grade: 'basic',    bonuses: [{ stat: 'crit', val: 12 }], desc: '2 pieces: Critical chance +12%' },
+    boar:       { name: 'Boar',       icon: 'set_boar',       grade: 'basic',    bonuses: [{ stat: 'atkPct', val: 6 }, { stat: 'hpPct', val: 6 }], desc: '2 pieces: Attack +6%, Health +6%' },
+    longship:   { name: 'Longship',   icon: 'set_longship',   grade: 'advanced', bonuses: [{ stat: 'atkPct', val: 30 }, { stat: 'crit', val: 15 }], desc: 'All 4 pieces: Attack +30%, Critical chance +15%' },
+    anvil:      { name: 'Anvil',      icon: 'set_anvil',      grade: 'advanced', bonuses: [{ stat: 'defPct', val: 30 }, { stat: 'hpPct', val: 20 }], desc: 'All 4 pieces: Defense +30%, Health +20%' },
+    wellspring: { name: 'Wellspring', icon: 'set_wellspring', grade: 'advanced', bonuses: [{ stat: 'spdPct', val: 25 }, { stat: 'hpPct', val: 20 }], desc: 'All 4 pieces: Speed +25%, Health +20%' }
   };
-  D.setOrder = ['raider', 'shieldwall', 'bear', 'raven', 'wolf'];
+  D.setOrder = ['raider', 'shieldwall', 'bear', 'raven', 'wolf', 'boar', 'longship', 'anvil', 'wellspring'];
+  D.setGrades = { basic: 'Basic', advanced: 'Advanced' };
+  D.setsOf = function (grade) { return D.setOrder.filter(function (s) { return D.sets[s].grade === grade; }); };
+  /* The five sets the game began with. A piece made with no set and no drop named (the reference player of the balance
+     checks) is drawn from these with one roll, as before 0.14.0, so the measured tuning still holds. */
+  D.firstSets = ['raider', 'shieldwall', 'bear', 'raven', 'wolf'];
+  /* When a fight drops a piece: the share that comes from an advanced set. Boss stages use the same shares, and within
+     a grade every set is equally likely. Stand-ins. */
+  D.advancedShare = { normal: 0.15, hard: 0.7 };
   D.statNames = { hp: 'Health', atk: 'Attack', def: 'Defense', spd: 'Speed', crit: 'Critical chance', atkPct: 'Attack', hpPct: 'Health', defPct: 'Defense', spdPct: 'Speed' };
   D.statIsPct = { atkPct: true, hpPct: true, defPct: true, spdPct: true, crit: true };
   D.statIcon = { hp: 'hp', atk: 'atk', def: 'def', spd: 'spd', crit: 'crit', atkPct: 'atk', hpPct: 'hp', defPct: 'def', spdPct: 'spd' };
@@ -938,7 +966,11 @@
     hard:       { common: 0.30, rare: 0.47, epic: 0.20, legendary: 0.03 },
     hardBoss:   { common: 0,    rare: 0.45, epic: 0.43, legendary: 0.12 }
   };
+  /* The bag: the pieces nobody wears. It starts with room for D.inventoryMax and grows by D.bag.step places for each
+     purchase with Silver, each dearer than the last, up to D.bag.max. A piece gained while the bag is full is held
+     until the player keeps it or sells it. Stand-ins: the step, the top and every price. */
   D.inventoryMax = 80;
+  D.bag = { step: 20, max: 200, prices: [8000, 15000, 25000, 40000, 60000, 90000] };
 
   /* ---------- Money and rewards ---------- */
   /* Heroes earn experience in fights. Silver can also train a hero, but only up to the level of your strongest hero. */

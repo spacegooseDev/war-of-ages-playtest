@@ -52,13 +52,13 @@
         btn: 'Train ' + nm(lowId), go: hero(lowId) });
     }
     /* gear: empty slots, and better pieces lying in the bag */
-    var free = S.freeItems(), worst = null, empties = 0, betters = 0;
+    /* by what Equip best would do (it counts set bonuses and keeps a full advanced set), so the tip and the button agree */
+    var worst = null, empties = 0, betters = 0;
     team.forEach(function (id) {
-      var on = S.itemsOf(id), e = 0, b = 0;
+      var on = S.itemsOf(id), plan = S.bestGear(id), worth = plan.after > plan.before * 1.05, e = 0, b = 0;
       D.slotOrder.forEach(function (slot) {
-        var cur = on[slot], curSc = cur ? S.itemScore(cur, id) : 0, top = 0;
-        free.forEach(function (it) { if (it.slot === slot) top = Math.max(top, S.itemScore(it, id)); });
-        if (!cur) { e++; if (top > 0) b++; } else if (top > curSc * 1.05) b++;
+        var cur = on[slot], swap = plan.changed.indexOf(slot) >= 0;
+        if (!cur) { e++; if (swap) b++; } else if (swap && worth) b++;
       });
       empties += e; betters += b;
       if (!worst || e * 2 + b > worst.n) worst = { id: id, n: e * 2 + b };
@@ -193,14 +193,17 @@
     var box = h('div.panel', null,
       point('1. Four slots.', 'Each piece has one main number: ' + slots + '.'),
       point('2. Tier, rarity, upgrades.', 'Tier (1 to ' + D.gearTiers + ') sets how big the numbers are; later chapters and Hard drop higher tiers. Rarity adds bonus lines: ' + subs + '. Upgrades go to +' + D.gearMaxLevel + ': each lifts the main number, and at +5 and +10 one bonus line grows.'),
-      point('3. Sets.', 'Two pieces of the same set give a bonus, and four slots hold two pairs.'));
+      point('3. Sets.', 'Basic sets give a bonus for every 2 pieces, so four slots can hold two pairs. Advanced sets, marked with a gold ring, give nothing for 2 or 3 pieces. When one hero wears all 4 (weapon, helm, armor and charm), they give a much bigger bonus. Normal drops mostly basic sets. Hard drops mostly advanced sets. Speed counts in the Campaign only: Horde Defense does not use it.'));
     D.setOrder.forEach(function (s) { box.appendChild(h('div.setline', null, UI.icon(D.sets[s].icon, 20), h('span.small', { text: D.sets[s].name + '. ' + D.sets[s].desc }))); });
     ['attack', 'defense', 'support'].forEach(function (role, i) {
       var w = wants(role), key = function (s) { return s.replace('Pct', ''); };
-      var sets = D.setOrder.slice().sort(function (a, b) { return S.gearWants[role][key(D.sets[b].stat)] - S.gearWants[role][key(D.sets[a].stat)]; }).slice(0, 2);
-      box.appendChild(point((i ? '' : '4. What each job wants. ') + UI.roleName(role) + ':', w.slice(0, 3).map(function (k) { return D.statNames[k]; }).join(', then ') + '. Sets that fit: ' + sets.map(function (s) { return D.sets[s].name; }).join(' or ') + '.'));
+      /* how well a set suits a job: what the job thinks of each number the set raises, weighed by how much it raises it */
+      function fit(s) { var t = 0, n = 0; D.sets[s].bonuses.forEach(function (b) { t += b.val * S.gearWants[role][key(b.stat)]; n += b.val; }); return n ? t / n : 0; }
+      function bestOf(grade, k) { return D.setsOf(grade).sort(function (a, b) { return fit(b) - fit(a); }).slice(0, k).map(function (s) { return D.sets[s].name; }); }
+      var adv = bestOf('advanced', 1);
+      box.appendChild(point((i ? '' : '4. What each job wants. ') + UI.roleName(role) + ':', w.slice(0, 3).map(function (k) { return D.statNames[k]; }).join(', then ') + '. Sets that fit: ' + bestOf('basic', 2).join(' or ') + (adv.length ? ', and the advanced set ' + adv[0] : '') + '.'));
     });
-    box.appendChild(point('5. Equip best.', 'The button on a hero\'s page follows point 4. It does not look at sets, so check the pairs yourself.'));
+    box.appendChild(point('5. Equip best.', 'The button on a hero\'s page follows point 4 and counts set bonuses. It never breaks up a full advanced set: to change one, take a piece off first.'));
     box.appendChild(point('6. Where Silver goes first.', 'Usually into what your strongest hero wears, starting with the weapon of whoever does most of your damage. The numbers after a fight show who that is.'));
     box.appendChild(h('p.small.dim', { style: 'margin:10px 0 0', text: 'Starting points, not rules. A build that leans one way, such as a fragile Attack hero in all Speed, can work when the team covers for it.' }));
     return box;

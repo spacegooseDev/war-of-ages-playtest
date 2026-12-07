@@ -119,6 +119,8 @@
   UI.classTag = function (id) { return h('span.tag.cls', { text: UI.className(id), title: D.classes[D.classOf(id)].text }); };
   UI.roleIcon = function (role) { return role === 'attack' ? 'atk' : role === 'defense' ? 'def' : 'heal'; };
   UI.statText = function (stat, v) { return (D.statIsPct[stat] ? '+' + v + '%' : '+' + W.fmt(v)) + ' ' + D.statNames[stat]; };
+  /* what a set gives, such as "Attack +30%, Critical chance +15%" */
+  UI.setBonus = function (setId) { return D.sets[setId].bonuses.map(function (b) { return D.statNames[b.stat] + ' +' + b.val + '%'; }).join(', '); };
   UI.titleBar = function (text, right) { return h('div.title-bar', null, h('h2', { text: text }), right || null); };
   /* A button. opts: { icon, cost: {icon, n}, off: true, why: 'reason shown when tapped while off', sound } */
   UI.btn = function (label, cls, onclick, opts) {
@@ -245,7 +247,7 @@
       var b = h('button.navbtn' + (it[0] === on ? '.on' : ''), { type: 'button', onclick: function () { if (UI.cur && UI.cur.name === it[0]) return; UI.sfx('tab'); UI.go(it[0]); } }, UI.icon(it[1], 28), h('span', { text: it[2] }));
       if (it[0] === 'summon' && UI.canSummon && UI.canSummon()) b.appendChild(h('i.dot'));
       if (it[0] === 'heroes' && S.freshHeroes()) b.appendChild(h('i.dot'));
-      if (it[0] === 'gear' && S.d.items.some(function (x) { return x.fresh && !x.on; })) b.appendChild(h('i.dot'));
+      if (it[0] === 'gear' && (S.d.held.length || S.d.items.some(function (x) { return x.fresh && !x.on; }))) b.appendChild(h('i.dot'));   /* new gear, or gear held because the bag is full */
       n.appendChild(b);
     });
   };

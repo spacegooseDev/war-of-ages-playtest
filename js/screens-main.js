@@ -256,11 +256,12 @@
     if (win && out.stars < 3 && tips.length) inner.appendChild(W.Learn.tipsPanel('For 3 stars', 'A hero fell. Three stars needs all of them standing at the end.', tips, 2, away, function () { o.replay(); }));
     if (out.item) {
       var it = out.item;
-      inner.appendChild(h('div.panel.tight.res-item', { onclick: out.itemSold ? null : function () { UI.sfx('ui_tap'); UI.itemModal(it.id); } },
+      inner.appendChild(h('div.panel.tight.res-item', { onclick: function () { UI.sfx('ui_tap'); UI.itemModal(it.id); } },
         h('div.res-itemcard', null, UI.itemCard(it, { size: 44 })),
         h('div.grow', null, h('div.nm.' + it.rarity + '-text', { text: it.name }),
           h('div.small', { text: UI.statText(it.main, C.itemMainValue(it)) + '  ·  ' + D.rarity[it.rarity].name + ' · Tier ' + it.tier }),
-          h('div.tiny.dim', { text: out.itemSold ? 'Your bag is full, so it was sold for ' + W.fmt(out.itemSold) + ' Silver.' : 'Tap to look at it. Put it on a hero from the Heroes screen.' }))));
+          h('div.tiny' + (out.itemHeld ? '.gold' : '.dim'), { text: out.itemHeld ? (S.bagRoom() > 0 ? 'Your bag was full when this piece dropped, so it is held for you. There is room now: keep it or sell it on the Gear screen.'
+            : 'Your bag is full, so this piece is held for you. Keep it or sell it on the Gear screen.') : 'Tap to look at it. Put it on a hero from the Heroes screen.' }))));
     }
     var notes = [];
     if (out.unlockedChapter) notes.push('Chapter ' + out.unlockedChapter + ' is open: ' + D.chapters[out.unlockedChapter - 1].name);
@@ -285,7 +286,7 @@
     function contStop() { if (contT) { clearInterval(contT); contT = null; } }
     function contGo(mode) {
       contStop(); if (!win || !mode) return;
-      if (out.itemSold) { contEl.textContent = 'Stopped: your bag is full.'; return; }
+      if (out.itemHeld) { contEl.textContent = S.bagRoom() > 0 ? 'Stopped: a piece is held. Keep it or sell it on the Gear screen.' : 'Stopped: a piece is held. Your bag is full.'; return; }
       if (mode === 'next' && !nx) { contEl.textContent = 'Stopped: there is no next stage open.'; return; }
       var left = 3;
       function tick() {

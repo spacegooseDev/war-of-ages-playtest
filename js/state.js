@@ -23,7 +23,7 @@
     var d = { v: 2, created: Date.now(), isNew: true,
       profile: { name: 'Wanderer', avatar: 'torvald', border: 'iron' },
       account: { lvl: 1, xp: 0 }, silver: 300, mats: newMats(D.rewards.start),
-      heroes: {}, items: [], nextItem: 1, stages: {}, team: D.starters.slice(),
+      heroes: {}, items: [], held: [], bagBought: 0, nextItem: 1, stages: {}, team: D.starters.slice(),
       summon: { miss: 0, newFirst: true, count: 0 }, tune: {},
       settings: { sfx: 0.8, music: 0.5, muted: false, rec: true, speed: 1, auto: false, autoFree: false, junk: { common: 6, rare: 0, epic: 0, legendary: 0, upgraded: false } },
       stats: { fights: 0, wins: 0, silver: 0, gear: 0 }, seen: {}, horde: freshHorde() };
@@ -41,6 +41,7 @@
     d.v = 2; d.note = 'summoning';
     return d;
   }
+  function own(o, k) { return typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k); }
   function repair(d) {
     var f = S.fresh();
     if (!d || typeof d !== 'object' || (d.v !== 1 && d.v !== 2)) return f;
@@ -59,6 +60,23 @@
     d.joinNote = Array.isArray(d.joinNote) ? d.joinNote.filter(function (id) { return typeof id === 'string' && d.heroes[id]; }) : [];
     d.items = d.items.filter(function (it) { return it && D.slots[it.slot] && D.sets[it.set] && D.rarity[it.rarity]; });
     d.items.forEach(function (it) { if (it.on && !d.heroes[it.on]) it.on = null; it.lvl = W.clamp(it.lvl || 0, 0, D.gearMaxLevel); if (!Array.isArray(it.subs)) it.subs = []; });
+    /* The bag since 0.14.0: how many times space was bought, and the pieces held because the bag was full. A save from
+       before has neither. A bag already over its size keeps every piece where it is: nothing is moved or sold here.
+       A held piece that cannot be read is dropped, and one whose number is missing or taken gets a new number. */
+    d.bagBought = W.clamp(Math.round(d.bagBought) || 0, 0, D.bag.prices.length);
+    var ids = {}, top = 0;
+    d.items.forEach(function (it) { if (typeof it.id === 'number') { ids[it.id] = 1; top = Math.max(top, it.id); } });
+    d.held = (Array.isArray(d.held) ? d.held : []).filter(function (it) {
+      return it && typeof it === 'object' && own(D.slots, it.slot) && own(D.sets, it.set) && D.rarityOrder.indexOf(it.rarity) >= 0 && own(D.mainBase, it.main);
+    });
+    d.held.forEach(function (it) {
+      it.on = null; it.tier = W.clamp(Math.round(it.tier) || 1, 1, D.gearTiers); it.lvl = W.clamp(Math.round(it.lvl) || 0, 0, D.gearMaxLevel);
+      it.subs = (Array.isArray(it.subs) ? it.subs : []).filter(function (x) { return x && own(D.subBase, x.stat) && typeof x.val === 'number' && isFinite(x.val); });
+      if (typeof it.name !== 'string' || !it.name) it.name = D.sets[it.set].name + ' ' + D.slotNames[it.slot][it.tier - 1];
+      if (typeof it.id !== 'number' || !(it.id > 0) || it.id !== Math.floor(it.id) || ids[it.id]) it.id = 0; else { ids[it.id] = 1; top = Math.max(top, it.id); }
+    });
+    if (!(d.nextItem > top)) d.nextItem = top + 1;
+    d.held.forEach(function (it) { if (!it.id) it.id = d.nextItem++; });
     d.team = d.team.filter(function (id) { return d.heroes[id]; }).slice(0, 4);
     if (!d.team.length) d.team = D.starters.slice();
     if (!d.heroes[d.profile.avatar]) d.profile.avatar = 'torvald';
@@ -306,10 +324,19 @@
   /* ---------- Gear ---------- */
   S.item = function (id) { for (var i = 0; i < S.d.items.length; i++) if (S.d.items[i].id === id) return S.d.items[i]; return null; };
   function roll1(v, flat) { return flat ? Math.max(1, Math.round(v)) : Math.round(v * 10) / 10; }
+  /* The set of a piece a fight drops ('normal' or 'hard'): first the grade, by the mode's share of advanced sets, then
+     one of that grade's sets, each equally likely. 'any' is for the testing tools: every set equally likely. */
+  S.dropSet = function (r, drop) {
+    if (drop === 'any') return D.setOrder[Math.floor(r() * D.setOrder.length)];
+    var list = D.setsOf(r() < (D.advancedShare[drop] || 0) ? 'advanced' : 'basic');
+    return list[Math.floor(r() * list.length)];
+  };
+  /* o: { slot, set, rarity, tier, drop }. A set that is named is used as it is (gifts). With drop, the set follows the
+     drop shares. With neither, the set is one of the game's first five, by one roll, as before 0.14.0. */
   S.makeItem = function (r, o) {
     r = r || rnd;
     var slot = o.slot || D.slotOrder[Math.floor(r() * 4)];
-    var set = o.set || D.setOrder[Math.floor(r() * D.setOrder.length)];
+    var set = o.set || (o.drop ? S.dropSet(r, o.drop) : D.firstSets[Math.floor(r() * D.firstSets.length)]);
     var rarity = o.rarity || 'common', tier = W.clamp(o.tier || 1, 1, 6);
     var main = D.slots[slot].main || D.charmMains[Math.floor(r() * D.charmMains.length)];
     var subs = [], pool = D.subPool.filter(function (s) { return s !== main; });
@@ -321,8 +348,53 @@
     return { id: 0, slot: slot, set: set, rarity: rarity, tier: tier, lvl: 0, main: main, subs: subs, on: null, fresh: true,
       name: D.sets[set].name + ' ' + D.slotNames[slot][tier - 1] };
   };
+  /* Straight into the bag, whatever its size. Only gifts come this way; every other new piece goes through S.gainItem. */
   S.addItem = function (it) { it.id = S.d.nextItem++; S.d.items.push(it); S.d.stats.gear++; return it; };
   S.freeItems = function () { return S.d.items.filter(function (it) { return !it.on; }); };
+  /* ---------- The bag: its size, buying space, and the pieces held while it is full ---------- */
+  S.bagSize = function () { return Math.min(D.bag.max, D.inventoryMax + D.bag.step * (S.d.bagBought || 0)); };
+  S.bagRoom = function () { return Math.max(0, S.bagSize() - S.freeItems().length); };
+  S.bagInfo = function () {
+    var n = S.d.bagBought || 0, size = S.bagSize();
+    if (n >= D.bag.prices.length || size >= D.bag.max) return { ok: false, top: true, size: size, cost: 0, why: 'Your bag is as big as it gets: ' + D.bag.max + ' places.' };
+    var cost = D.bag.prices[n];
+    if (S.d.silver < cost) return { ok: false, top: false, size: size, cost: cost, why: 'Not enough Silver.' };
+    return { ok: true, top: false, size: size, cost: cost };
+  };
+  S.buyBag = function () {
+    var info = S.bagInfo(); if (!info.ok) return false;
+    S.d.silver -= info.cost; S.d.bagBought = (S.d.bagBought || 0) + 1; S.save(); return true;
+  };
+  /* Every new piece comes through here, except gifts: a drop after a fight, the testing tool, anything else that makes
+     gear. With room it goes into the bag. With none it is held: never sold, never lost, and with no limit on how many.
+     Returns { item, held }. */
+  S.gainItem = function (it) {
+    if (S.bagRoom() > 0) return { item: S.addItem(it), held: false };
+    it.id = S.d.nextItem++; it.on = null; S.d.held.push(it); S.d.stats.gear++;
+    return { item: it, held: true };
+  };
+  S.heldItem = function (id) { for (var i = 0; i < S.d.held.length; i++) if (S.d.held[i].id === id) return S.d.held[i]; return null; };
+  /* A held piece cannot be worn or upgraded. Keeping it moves it into the bag, and needs room there. */
+  S.keepHeld = function (id) {
+    var it = S.heldItem(id); if (!it || S.bagRoom() < 1) return false;
+    S.d.held.splice(S.d.held.indexOf(it), 1); it.on = null; S.d.items.push(it); S.save(); return true;
+  };
+  /* As many held pieces as the bag has room for, the ones held longest first. Returns how many moved. */
+  S.keepAllHeld = function () {
+    var n = Math.min(S.bagRoom(), S.d.held.length); if (!n) return 0;
+    S.d.held.splice(0, n).forEach(function (it) { it.on = null; S.d.items.push(it); });
+    S.save(); return n;
+  };
+  S.sellHeld = function (id) {
+    var it = S.heldItem(id); if (!it) return 0;
+    var v = S.sellValue(it); S.d.silver += v; S.d.held.splice(S.d.held.indexOf(it), 1); S.save(); return v;
+  };
+  S.sellAllHeld = function () {
+    var list = S.d.held, total = 0; if (!list.length) return { n: 0, silver: 0 };
+    list.forEach(function (it) { total += S.sellValue(it); });
+    S.d.silver += total; S.d.held = []; S.save();
+    return { n: list.length, silver: total };
+  };
   S.equip = function (heroId, itemId) {
     var it = S.item(itemId); if (!it || !S.owned(heroId)) return false;
     S.d.items.forEach(function (o) { if (o.on === heroId && o.slot === it.slot) o.on = null; });
@@ -375,23 +447,71 @@
   /* A number to rank gear for a hero: bigger is better. Used by "Equip best". */
   /* What each job values in gear. "Equip best" and the loadout guide both read this. */
   S.gearWants = { attack: { atk: 1, crit: 0.8, spd: 0.7, hp: 0.5, def: 0.4 }, defense: { def: 1, hp: 0.9, spd: 0.5, atk: 0.3, crit: 0.2 }, support: { spd: 1, hp: 0.8, def: 0.6, atk: 0.6, crit: 0.2 } };
+  var NORM = { atk: 1 / 14, hp: 1 / 170, def: 1 / 11, atkPct: 1 / 3, hpPct: 1 / 3, defPct: 1 / 3, spd: 1 / 2.5, spdPct: 1 / 3, crit: 1 / 3 };
+  function statKey(s) { return s.replace('Pct', ''); }
   S.itemScore = function (it, heroId) {
     var w = S.gearWants[D.heroes[heroId].role];
-    var norm = { atk: 1 / 14, hp: 1 / 170, def: 1 / 11, atkPct: 1 / 3, hpPct: 1 / 3, defPct: 1 / 3, spd: 1 / 2.5, spdPct: 1 / 3, crit: 1 / 3 };
-    var key = function (s) { return s.replace('Pct', ''); };
-    var sc = C.itemMainValue(it) * norm[it.main] * w[key(it.main)];
-    it.subs.forEach(function (s) { sc += s.val * norm[s.stat] * w[key(s.stat)]; });
+    var sc = C.itemMainValue(it) * NORM[it.main] * w[statKey(it.main)];
+    it.subs.forEach(function (s) { sc += s.val * NORM[s.stat] * w[statKey(s.stat)]; });
     return sc;
   };
-  S.equipBest = function (heroId) {
-    var changed = 0;
+  /* What the set bonuses of a loadout are worth to a hero, on the scale of S.itemScore. counts: { set: pieces worn }. */
+  S.setScore = function (counts, heroId) {
+    var w = S.gearWants[D.heroes[heroId].role], sc = 0;
+    for (var sid in counts) {
+      var times = C.setTimes(sid, counts[sid]), bs = D.sets[sid].bonuses;
+      for (var i = 0; times && i < bs.length; i++) sc += times * bs[i].val * NORM[bs[i].stat] * w[statKey(bs[i].stat)];
+    }
+    return sc;
+  };
+  /* The advanced set a hero wears in full (all four slots), or ''. */
+  S.fullSet = function (heroId) {
+    var on = S.itemsOf(heroId), first = on[D.slotOrder[0]];
+    if (!first || D.sets[first.set].grade !== 'advanced') return '';
+    return D.slotOrder.every(function (sl) { return on[sl] && on[sl].set === first.set; }) ? first.set : '';
+  };
+  /* The best four pieces for a hero, out of what they wear and what lies in the bag: every piece by S.itemScore, plus
+     what the set bonuses are worth (S.setScore). A full advanced set is never broken up: a hero wearing one is only
+     offered better pieces of that same set. When nothing scores higher the hero keeps what they wear.
+     Returns { slots: { slot: piece or null }, changed: [slot...], before, after, full: the set kept or '' }. */
+  S.bestGear = function (heroId) {
+    var cur = S.itemsOf(heroId), full = S.fullSet(heroId), cand = [], N = D.slotOrder.length;
     D.slotOrder.forEach(function (slot) {
-      var cur = S.itemsOf(heroId)[slot], best = cur, bs = cur ? S.itemScore(cur, heroId) : 0;
-      S.d.items.forEach(function (it) { if (it.slot !== slot || it.on) return; var sc = S.itemScore(it, heroId); if (sc > bs + 1e-6) { best = it; bs = sc; } });
-      if (best && best !== cur) { if (cur) cur.on = null; best.on = heroId; best.fresh = false; changed++; }
+      /* for one slot: what is worn now, then the best piece in the bag from each set (a weaker one of the same set never wins) */
+      var top = {}, list = [{ it: cur[slot] || null, sc: cur[slot] ? S.itemScore(cur[slot], heroId) : 0 }];
+      S.d.items.forEach(function (it) {
+        if (it.slot !== slot || it.on || (full && it.set !== full)) return;
+        var sc = S.itemScore(it, heroId);
+        if (!top[it.set] || sc > top[it.set].sc + 1e-6) top[it.set] = { it: it, sc: sc };
+      });
+      D.setOrder.forEach(function (sid) { if (top[sid]) list.push(top[sid]); });
+      cand.push(list);
     });
-    if (changed) S.save();
-    return changed;
+    function total(pick, sum) {
+      var counts = {};
+      for (var i = 0; i < N; i++) if (pick[i].it) counts[pick[i].it.set] = (counts[pick[i].it.set] || 0) + 1;
+      return sum + S.setScore(counts, heroId);
+    }
+    var pick = [], best = null, bestSc = 0, before = 0;
+    function walk(i, sum) {
+      if (i === N) {
+        var t = total(pick, sum);
+        if (!best) { best = pick.slice(); bestSc = before = t; }   /* the first one tried is what the hero wears now */
+        else if (t > bestSc + 1e-6) { best = pick.slice(); bestSc = t; }
+        return;
+      }
+      for (var k = 0; k < cand[i].length; k++) { pick[i] = cand[i][k]; walk(i + 1, sum + cand[i][k].sc); }
+    }
+    walk(0, 0);
+    var out = { slots: {}, changed: [], before: before, after: bestSc, full: full };
+    D.slotOrder.forEach(function (slot, i) { out.slots[slot] = best[i].it; if (best[i].it !== (cur[slot] || null)) out.changed.push(slot); });
+    return out;
+  };
+  S.equipBest = function (heroId) {
+    var plan = S.bestGear(heroId), cur = S.itemsOf(heroId);
+    plan.changed.forEach(function (slot) { var it = plan.slots[slot]; if (cur[slot]) cur[slot].on = null; it.on = heroId; it.fresh = false; });
+    if (plan.changed.length) S.save();
+    return plan.changed.length;
   };
 
   /* ---------- After a fight ---------- */
@@ -412,7 +532,7 @@
   S.applyResult = function (stage, result, team, r) {
     r = r || rnd;
     var d = S.d, st = d.stages[stage.key] || (d.stages[stage.key] = { stars: 0, clears: 0 });
-    var out = { win: result.win, stars: result.stars, firstClear: false, newBest: false, silver: 0, mats: {}, heroXp: 0, levelUps: [], accountUps: 0, item: null, itemSold: 0, borders: [], unlockedHard: false, unlockedChapter: 0, gifts: [], unlocks: [], joined: [], autoSold: null };
+    var out = { win: result.win, stars: result.stars, firstClear: false, newBest: false, silver: 0, mats: {}, heroXp: 0, levelUps: [], accountUps: 0, item: null, itemHeld: false, borders: [], unlockedHard: false, unlockedChapter: 0, gifts: [], unlocks: [], joined: [], autoSold: null };
     var ub = S.unlockState();
     var bordersBefore = D.borders.filter(function (b) { return S.borderUnlocked(b.id); }).map(function (b) { return b.id; });
     var hardBefore = S.hardOpen(stage.ch), R = D.rewards;
@@ -435,9 +555,9 @@
       var odds = D.dropOdds[(stage.hard ? 'hard' : 'normal') + (stage.boss ? 'Boss' : '')], rarity = pickRarity(odds, r);
       if (out.firstClear && stage.bigBoss) rarity = stage.hard ? 'legendary' : 'epic';
       else if (out.firstClear && stage.boss && D.rarity[rarity].order < 1) rarity = 'rare';
-      var it = S.makeItem(r, { tier: stage.tier, rarity: rarity });
-      if (S.freeItems().length >= D.inventoryMax) { out.itemSold = S.sellValue(it); d.silver += out.itemSold; out.item = it; }
-      else out.item = S.addItem(it);
+      /* the piece this win drops: into the bag, or held when the bag is full (never sold on the spot) */
+      var got = S.gainItem(S.makeItem(r, { tier: stage.tier, rarity: rarity, drop: stage.hard ? 'hard' : 'normal' }));
+      out.item = got.item; out.itemHeld = got.held;
       /* a gift for this stage, once (so a save from before 0.9.0 can still collect it by winning the stage again) */
       if (!stage.hard) D.gifts.forEach(function (g) {
         if (g.ch !== stage.ch || g.st !== stage.st) return;
@@ -446,7 +566,7 @@
       });
       /* a hero who joins for this stage, once */
       if (!stage.hard) D.joins.forEach(function (j) { if (j.ch === stage.ch && j.st === stage.st && S.join(j.hero)) out.joined.push(j.hero); });
-      /* selling junk after the battle, when the player has switched it on */
+      /* selling junk after the battle, when the player has switched it on: from the bag only, and a held piece stays held */
       if (d.settings.autoSell && S.autoSellOpen()) {
         var jl = S.junk(), jt = 0; jl.forEach(function (x) { jt += S.sellValue(x); });
         if (jl.length) { d.silver += jt; d.items = d.items.filter(function (x) { return jl.indexOf(x) < 0; }); out.autoSold = { n: jl.length, silver: jt, item: jl.indexOf(out.item) >= 0 }; }
@@ -600,7 +720,7 @@
     if (what === 'auto') d.settings.autoFree = !d.settings.autoFree;
     if (what === 'hordestars') d.horde.bonus = (d.horde.bonus || 0) + 5;
     if (what === 'hordeopen') d.horde.open = true;
-    if (what === 'gear') for (var i = 0; i < 8; i++) S.addItem(S.makeItem(rnd, { tier: 1 + Math.floor(rnd() * 6), rarity: D.rarityOrder[Math.floor(rnd() * 4)] }));
+    if (what === 'gear') for (var i = 0; i < 8; i++) S.gainItem(S.makeItem(rnd, { tier: 1 + Math.floor(rnd() * 6), rarity: D.rarityOrder[Math.floor(rnd() * 4)], drop: 'any' }));
     if (what === 'heroes') D.heroOrder.forEach(function (h) { if (!d.heroes[h]) d.heroes[h] = { lvl: best, xp: 0, rank: 0, copies: 0 }; });
     if (what === 'copies') for (id in d.heroes) if (D.summonRarities.indexOf(D.heroes[id].rarity) >= 0) d.heroes[id].copies = (d.heroes[id].copies || 0) + 1;
     if (what === 'levels') for (id in d.heroes) { d.heroes[id].lvl = Math.min(D.maxLevel, d.heroes[id].lvl + 5); d.heroes[id].xp = 0; }

@@ -422,6 +422,42 @@ function bearPaw(c, o) {
     });
   });
 }
+function boarHead(c, o) { // in profile, facing left, about -47..44 x, -42..38 y
+  o = o || {}; var m = o.mat || M.furbrown;
+  var h = P(function (p) {
+    p.moveTo(-44, 1); p.quadraticCurveTo(-44, -5, -37, -7); p.lineTo(-20, -13); p.quadraticCurveTo(-10, -23, 0, -26);
+    p.lineTo(4, -42); p.lineTo(13, -27);
+    p.lineTo(17, -35); p.lineTo(20, -25); p.lineTo(25, -33); p.lineTo(28, -23); p.lineTo(33, -29); p.lineTo(35, -19); p.lineTo(40, -22); p.lineTo(40, -10);
+    p.bezierCurveTo(45, 4, 42, 22, 34, 34); p.lineTo(27, 30); p.lineTo(24, 38); p.lineTo(16, 32); p.lineTo(10, 38);
+    p.bezierCurveTo(-2, 35, -14, 30, -22, 23); p.lineTo(-38, 19); p.quadraticCurveTo(-46, 17, -46, 9); p.quadraticCurveTo(-47, 4, -44, 1);
+    p.closePath();
+  });
+  solid(c, h, m, [-47, -42, 44, 38], { bv: 2, fx: function () {
+    // the bristled ridge along the back, darker than the rest
+    c.fillStyle = 'rgba(0,0,0,0.34)'; c.fill(polyP([[10, -30], [17, -36], [42, -24], [42, -6], [30, -14], [18, -20]]));
+    c.fillStyle = 'rgba(0,0,0,0.28)'; c.fill(polyP([[4.5, -38], [10.5, -28], [3, -26]]));
+    // a lighter cheek and jaw
+    c.fillStyle = 'rgba(255,225,190,0.2)'; c.fill(P(function (p) { p.moveTo(-36, 16); p.lineTo(-18, 12); p.bezierCurveTo(-8, 20, 2, 26, 10, 34); p.bezierCurveTo(-4, 32, -16, 26, -36, 16); p.closePath(); }));
+    var wg = c.createLinearGradient(-20, 0, 40, 10); wg.addColorStop(0, 'rgba(0,0,0,0)'); wg.addColorStop(1, 'rgba(10,5,2,0.45)'); c.fillStyle = wg; c.fillRect(-50, -50, 100, 100);
+    var R = rng(53); c.lineWidth = 0.8;
+    for (var i = 0; i < 64; i++) { var x = -26 + R() * 66, y = -24 + R() * 58, a = 0.9 + R() * 0.5; c.strokeStyle = R() < 0.55 ? 'rgba(0,0,0,0.3)' : 'rgba(255,225,185,0.22)'; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * 5, y + Math.sin(a) * 5); c.stroke(); }
+    c.strokeStyle = 'rgba(255,225,185,0.3)'; c.lineWidth = 0.9;
+    [[18, -33], [26, -31], [34, -27]].forEach(function (q) { c.beginPath(); c.moveTo(q[0], q[1]); c.lineTo(q[0] + 2.5, q[1] + 8); c.stroke(); });
+  } });
+  // the snout disc and its nostrils
+  solid(c, ell(-43.5, 9, 4.6, 8, 0.08), M.pad, [-48, 1, -39, 17], { radial: 1, bv: 0.8, edge: 0.9 });
+  c.fillStyle = '#000'; c.beginPath(); c.ellipse(-44.5, 6, 1.1, 1.7, 0, 0, TAU); c.ellipse(-44, 12, 1.1, 1.7, 0, 0, TAU); c.fill();
+  line(c, [[-40, 17], [-24, 20.5], [-19, 18.5]], 1.2, 'rgba(0,0,0,0.7)');
+  // two white tusks
+  var tm = mat('#ffffff', '#f6efdc', '#b09a70', '#2b2215');
+  var t2 = P(function (p) { p.moveTo(-24.5, 19.5); p.quadraticCurveTo(-25, 10, -18, 4.5); p.quadraticCurveTo(-20.5, 12, -18.5, 20.5); p.closePath(); });
+  var t1 = P(function (p) { p.moveTo(-34, 18.5); p.quadraticCurveTo(-37, 5, -27, -4); p.quadraticCurveTo(-29.5, 8, -26, 20); p.closePath(); });
+  solid(c, t2, tm, [-25, 4.5, -18, 20.5], { bv: 0.6, edge: 0.9 });
+  solid(c, t1, tm, [-37, -4, -26, 20], { bv: 0.8, edge: 1 });
+  // a small eye
+  c.fillStyle = o.eye || '#e09a2a'; c.beginPath(); c.ellipse(-9, -11, 3.3, 2.5, 0.2, 0, TAU); c.fill(); c.lineWidth = 0.9; c.strokeStyle = '#120a02'; c.stroke();
+  c.fillStyle = '#000'; c.beginPath(); c.arc(-9.4, -11, 1.5, 0, TAU); c.fill(); gloss(c, -10.2, -11.8, 1, 0.8, 0.8);
+}
 function coinFace(c, x, y, r, m) {
   solid(c, circ(x, y, r), m || M.silver, [x - r, y - r, x + r, y + r], { radial: 1, bv: r * 0.08, fx: function () {
     c.strokeStyle = 'rgba(0,0,0,0.35)'; c.lineWidth = r * 0.07; c.beginPath(); c.arc(x, y, r * 0.72, 0, TAU); c.stroke();
@@ -575,6 +611,93 @@ I.set_shieldwall = function (c, k) {
 I.set_bear = function (c, k) { T(c, 50, 52, 0, 1.12, function () { bearPaw(c, { fur: kmat(k, M.furbrown) }); }); };
 I.set_raven = function (c, k) { T(c, 51, 49, 0, 0.98, function () { raven(c, { mat: k && k.color ? tone(k.color) : M.raven }); }); };
 I.set_wolf = function (c, k) { T(c, 54, 52, 0, 1.0, function () { wolfHead(c, { mat: kmat(k, M.furgrey) }); }); };
+I.set_boar = function (c, k) { T(c, 52, 52, 0, 1.0, function () { boarHead(c, { mat: kmat(k, M.furbrown) }); }); };
+/* The mark of an advanced set: a thin gold ring behind the emblem with four studs, one for each gear slot. */
+function advRing(c) {
+  solid(c, ring(50, 50, 46, 40.5), M.gold, [4, 4, 96, 96], { bv: 0.9 });
+  [[50, 6.8], [93.2, 50], [50, 93.2], [6.8, 50]].forEach(function (q) { rivet(c, q[0], q[1], 5.6, M.gold); });
+}
+I.set_longship = function (c, k, b) {
+  advRing(c);
+  var wood = kmat(k, M.wood), i;
+  // a little water under the keel
+  [[20, 80, 40], [44, 84, 30], [62, 79, 22]].forEach(function (q) { line(b, bez2([q[0], q[1]], [q[0] + q[2] / 2, q[1] - 3], [q[0] + q[2], q[1]], 8), 2, 'rgba(150,205,235,0.75)'); });
+  // mast, yard and the striped sail
+  solid(c, rrP(48.4, 18, 3.2, 44, 1.2), M.wood, [48.4, 18, 51.6, 62], { ga: PI / 2, bv: 0.6 });
+  var sail = P(function (p) { p.moveTo(27, 23); p.lineTo(73, 23); p.quadraticCurveTo(76, 38, 71, 52); p.quadraticCurveTo(50, 56, 29, 52); p.quadraticCurveTo(24, 38, 27, 23); p.closePath(); });
+  solid(c, sail, tone('#e6d6b2'), [24, 23, 76, 55], { bv: 1.2, fx: function () {
+    c.fillStyle = '#a3281f'; for (i = 0; i < 4; i++) c.fillRect(24 + i * 14, 20, 7, 40);
+    var g = c.createLinearGradient(24, 23, 76, 55); g.addColorStop(0, 'rgba(255,255,255,0.22)'); g.addColorStop(0.5, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,0,0,0.36)'); c.fillStyle = g; c.fillRect(20, 18, 60, 42);
+    line(c, bez2([28, 37], [50, 41], [72, 37], 10), 0.8, 'rgba(60,30,10,0.35)');
+  } });
+  solid(c, rrP(24, 21, 52, 3.4, 1.7), M.wood, [24, 21, 76, 24.4], { bv: 0.6 });
+  // the hull, with a curled prow on the right and a smaller curl at the stern
+  var prow = bez2([79, 64], [92, 58], [90.5, 43], 10).concat(arcPts(85.5, 42.5, 5, 0, -PI * 1.35, 9));
+  var stern = bez2([21, 64], [8, 58], [10.5, 46], 10).concat(arcPts(14.5, 45.5, 4, PI, PI * 2.3, 9));
+  solid(c, ribbon(stern, function (t) { return 5 - 2.6 * t; }), wood, boxOf(stern), { bv: 0.8 });
+  solid(c, ribbon(prow, function (t) { return 5.6 - 3 * t; }), wood, boxOf(prow), { bv: 0.8 });
+  var hull = P(function (p) { p.moveTo(13, 57); p.quadraticCurveTo(50, 67, 87, 57); p.bezierCurveTo(80, 76, 66, 80, 50, 80); p.bezierCurveTo(34, 80, 20, 76, 13, 57); p.closePath(); });
+  cast(c, hull, 0, 1.5, 0.3);
+  solid(c, hull, wood, [13, 57, 87, 80], { ga: 0, bv: 1.4, fx: function () {
+    line(c, bez2([17, 64], [50, 74], [83, 64], 12), 0.9, 'rgba(20,10,3,0.55)');
+    line(c, bez2([23, 71], [50, 79], [77, 71], 12), 0.9, 'rgba(20,10,3,0.5)');
+  } });
+  // round shields along the rail
+  for (i = 0; i < 5; i++) { var sx = 28 + i * 11, tt = (sx - 14) / 72; shieldR(c, sx, 56.5 + 20 * tt * (1 - tt), 5.4, { paint: SHIELD_PAINTS[i % 4], seed: 3 + i }); }
+};
+I.set_anvil = function (c, k, b) {
+  advRing(c);
+  var m = kmat(k, M.darkiron);
+  glow(b, 48, 26, 26, '#ffb020', 0.5);
+  // the wooden block, bound in iron
+  solid(c, rrP(30, 66, 40, 19, 2.5), M.wood, [30, 66, 70, 85], { ga: PI / 2, bv: 1.4 });
+  solid(c, rrP(29, 73, 42, 5, 1.2), M.iron, [29, 73, 71, 78], { bv: 0.8 });
+  rivet(c, 33.5, 75.5, 1.5, M.darkiron); rivet(c, 66.5, 75.5, 1.5, M.darkiron);
+  // the anvil: horn to the left, heel to the right, a narrow waist over a wide foot
+  var body = P(function (p) {
+    p.moveTo(12, 44); p.lineTo(34, 38); p.lineTo(82, 38); p.lineTo(82, 47); p.lineTo(67, 49);
+    p.quadraticCurveTo(60, 51, 60, 57); p.quadraticCurveTo(60, 62, 71, 63); p.lineTo(71, 69); p.lineTo(29, 69); p.lineTo(29, 63);
+    p.quadraticCurveTo(40, 62, 40, 57); p.quadraticCurveTo(40, 51, 33, 49); p.quadraticCurveTo(21, 49, 12, 44); p.closePath();
+  });
+  cast(c, body, 0.8, 1.6, 0.3);
+  solid(c, body, m, [12, 38, 82, 69], { bv: 1.8, fx: function () {
+    var g = c.createLinearGradient(12, 0, 82, 0); g.addColorStop(0, 'rgba(255,255,255,0.16)'); g.addColorStop(0.45, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,0,0,0.38)'); c.fillStyle = g; c.fillRect(10, 36, 74, 36);
+    line(c, [[30, 63.5], [70, 63.5]], 0.9, 'rgba(0,0,0,0.45)');
+  } });
+  solid(c, rrP(33, 36, 50, 4.6, 1.4), M.iron, [33, 36, 83, 40.6], { bv: 0.8 });
+  c.fillStyle = '#0a0b0d'; c.fill(rrP(74, 37, 3.4, 2.4, 0.6));
+  // sparks struck from the face
+  spark(c, 47, 22, 12); spark(c, 66, 18, 6.5); spark(c, 31, 27, 5);
+};
+I.set_wellspring = function (c, k, b) {
+  advRing(c);
+  var water = k && k.color ? tone(k.color) : mat('#f4fcff', '#5cb6ec', '#1c62a4', '#0a2c52'), i;
+  glow(b, 50, 44, 34, '#9fdcff', 0.4);
+  function stones(front) {
+    for (i = 0; i < 11; i++) {
+      var a = i * TAU / 11 + 0.28, sn = Math.sin(a); if ((sn >= 0) !== front) continue;
+      var x = 50 + Math.cos(a) * 30, y = 68 + sn * 10.5, r = 6.3 + (sn + 1) * 0.8 + (i % 3) * 0.5;
+      solid(c, ell(x, y, r, r * 0.86, (i % 2 ? 0.3 : -0.2)), M.stone, [x - r, y - r, x + r, y + r], { radial: 1, bv: 1, edge: 1.1 });
+    }
+  }
+  stones(false);
+  // the pool, and the water welling up out of it
+  solid(c, ell(50, 68, 27, 9), water, [23, 59, 77, 77], { radial: 1, bv: 0.8, spec: false });
+  [-1, 1].forEach(function (sd) {
+    var fall = bez2([50 + sd * 3, 36], [50 + sd * 22, 34], [50 + sd * 21, 62], 14);
+    solid(c, ribbon(fall, function (t) { return 4 + 5 * Math.sin(PI * Math.min(1, t * 1.2)); }), water, boxOf(fall), { bv: 0.8, spec: false });
+  });
+  var dome = P(function (p) { p.moveTo(36, 68); p.bezierCurveTo(39, 54, 40, 34, 50, 30); p.bezierCurveTo(60, 34, 61, 54, 64, 68); p.quadraticCurveTo(50, 73, 36, 68); p.closePath(); });
+  solid(c, dome, water, [36, 30, 64, 72], { bv: 1.6, spec: false, fx: function () {
+    line(c, bez2([45, 62], [44, 46], [48, 35], 8), 1.6, 'rgba(255,255,255,0.6)');
+    line(c, bez2([54, 64], [56, 50], [53, 40], 8), 1.1, 'rgba(255,255,255,0.4)');
+  } });
+  gloss(c, 50, 35, 10, 6, 0.95);
+  stones(true);
+  // a little white spray on top
+  var sm = mat('#ffffff', '#eefaff', '#a6d8f2', '#0b3046');
+  [[50, 22, 3.6], [40.5, 27, 2.6], [59.5, 27, 2.6], [44.5, 16.5, 2.1], [56, 15.5, 2.1], [50, 11.5, 1.7]].forEach(function (q) { solid(c, circ(q[0], q[1], q[2]), sm, [q[0] - q[2], q[1] - q[2], q[0] + q[2], q[1] + q[2]], { radial: 1, bv: 0, edge: 0.8, spec: false }); });
+};
 
 /* stats */
 I.atk = function (c, k) { T(c, 50, 50, PI / 4, 1.16, function () { c.scale(1.35, 1); sword(c, { mat: kmat(k, M.steel), hilt: M.iron }); }); };

@@ -12,6 +12,11 @@
     var v = (D.mainBase[st] + D.mainPerTier[st] * (item.tier - 1)) * D.rarity[item.rarity].gear * (1 + (flat ? 0.1 : 0.05) * item.lvl);
     return flat ? Math.round(v) : Math.round(v * 10) / 10;
   };
+  /* How many times a set's bonus counts for a hero wearing n pieces of it. A basic set: once for every 2 pieces.
+     An advanced set: once, and only with all four slots (weapon, helm, armor and charm); nothing for 2 or 3. */
+  C.setTimes = function (setId, n) {
+    return D.sets[setId].grade === 'advanced' ? (n >= D.slotOrder.length ? 1 : 0) : Math.floor(n / 2);
+  };
   /* rank: how many duplicates have been merged into this hero. Each rank adds a share of Health, Attack and Defense. */
   C.heroStats = function (heroId, level, items, rank) {
     var h = D.heroes[heroId], g = D.growth(level), r = D.rarity[h.rarity].mult * (1 + (rank || 0) * D.summon.rankBonus);
@@ -26,8 +31,13 @@
       (it.subs || []).forEach(function (s) { add(s.stat, s.val); });
       sets[it.set] = (sets[it.set] || 0) + 1;
     });
-    var bonuses = [];
-    for (var sid in sets) { var pairs = Math.floor(sets[sid] / 2); if (pairs > 0) { add(D.sets[sid].stat, D.sets[sid].val * pairs); bonuses.push({ set: sid, pairs: pairs }); } }
+    /* sets: the ones whose bonus counts (pairs = how many times), and the advanced sets still short of all four pieces */
+    var bonuses = [], part = [];
+    for (var sid in sets) {
+      var sd = D.sets[sid], times = C.setTimes(sid, sets[sid]);
+      if (times > 0) { for (var bi = 0; bi < sd.bonuses.length; bi++) add(sd.bonuses[bi].stat, sd.bonuses[bi].val * times); bonuses.push({ set: sid, pairs: times }); }
+      else if (sd.grade === 'advanced') part.push({ set: sid, n: sets[sid] });
+    }
     if (h.passive && h.passive.id === 'keenEye') flat.crit += h.passive.crit;
     return {
       hp: Math.round((h.base.hp * r * g + flat.hp) * (1 + pct.hp / 100)),
@@ -35,7 +45,7 @@
       def: Math.round((h.base.def * r * g + flat.def) * (1 + pct.def / 100)),
       spd: Math.round((h.base.spd + flat.spd) * (1 + pct.spd / 100)),
       crit: Math.min(100, Math.round(h.base.crit + flat.crit)),
-      sets: bonuses
+      sets: bonuses, setsPart: part
     };
   };
   C.power = function (st) { return Math.round(st.hp * 0.09 + st.atk * 1.0 + st.def * 0.9 + st.spd * 1.6 + st.crit * 2.5); };
