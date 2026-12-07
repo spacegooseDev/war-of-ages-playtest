@@ -278,4 +278,101 @@ U.define('svanhild', {
   attack: 'cast', attackKind: 'magic', projectile: 'bolt',
   extras: ['horn'], fx: { breath: 0.5 }, seed: 21169
 });
+
+/* ---- eight more heroes, put together from the kit art-units.js draws */
+U.define('arnbjorg', {
+  name: 'Arnbjorg', build: 'broad', sex: 'f', heightScale: 1.06, accent: '#f0bf55',
+  skin: '#b8907a', hair: { style: 'braid', color: '#9a6a3a' }, beard: { style: 'none', color: '#9a6a3a' },
+  head: { type: 'nasal', metal: '#9aa2a8' },
+  torso: { type: 'mail', tunic: '#3e4a2e', length: 'knee', mail: '#a3abb1', belt: '#3a2618' },
+  legs: { trousers: '#3a3a30', wraps: '#6e5e40', shoes: '#2a1e16' },
+  cloak: { color: '#4a3a22', length: 'knee', pin: true },
+  shield: { shape: 'round', size: 0.92, pattern: 'rings', colors: ['#3e4a2e', '#d8c890'], rim: 'iron' },
+  weapon: { type: 'axes', metal: '#8d959b', wood: '#5e4630' },
+  attack: 'throw', attackKind: 'ranged', projectile: 'axe',
+  extras: ['hero_handaxe'], fx: { breath: 0.45 }, seed: 22013
+});
+U.define('ingunn', {
+  name: 'Ingunn', build: 'slim', sex: 'f', heightScale: 1.0, accent: '#f2d27a',
+  skin: '#c4a08a', hair: { style: 'braid', color: '#e8d8a8' }, beard: { style: 'none', color: '#e8d8a8' },
+  head: { type: 'browband', color: '#e8e0cc', metal: '#d4b45a' },
+  torso: { type: 'robe', tunic: '#e0d6bc', length: 'ankle', belt: '#b08a3e' },
+  legs: { trousers: '#8a8270', wraps: null, shoes: '#3a2e22' },
+  cloak: { color: '#7a3a2e', length: 'calf', pin: true },
+  shield: { shape: 'none' },
+  weapon: { type: 'staff', metal: '#d4b45a', wood: '#7a5a3a' },
+  attack: 'cast', attackKind: 'magic', projectile: 'bolt',
+  extras: ['lyre', 'pouch'], fx: { breath: 0.4 }, seed: 31423
+});
+U.define('grim', {
+  name: 'Grim', build: 'slim', sex: 'm', heightScale: 1.0, accent: '#6fb86a',
+  skin: '#b08466', hair: { style: 'short', color: '#4a3a26' }, beard: { style: 'short', color: '#4a3a26' },
+  head: { type: 'hood', color: '#4a4a32' },
+  torso: { type: 'leather', tunic: '#4e4a34', length: 'thigh', belt: '#33241a' },
+  legs: { trousers: '#3e3a2c', wraps: '#6a5e44', shoes: '#2e2018' },
+  mantle: { type: 'collar', color: '#6e5e48' },
+  shield: { shape: 'none' },
+  weapon: { type: 'spear', metal: '#868d93', wood: '#6e5034' },
+  attack: 'thrust', attackKind: 'melee', projectile: null,
+  extras: ['seax', 'satchel'], fx: { breath: 0.4 }, seed: 31531
+});
+U.define('finn', {
+  name: 'Finn', build: 'broad', sex: 'm', heightScale: 1.02, accent: '#7ec46e',
+  skin: '#a87c60', hair: { style: 'short', color: '#8a6a3a' }, beard: { style: 'full', color: '#8a6a3a' },
+  head: { type: 'cap', color: '#5a4430', metal: '#5a4430' },
+  torso: { type: 'tunic', tunic: '#6a5a3e', length: 'thigh', belt: '#3a2618' },
+  legs: { trousers: '#4a4436', wraps: '#7a6a4c', shoes: '#30221a' },
+  shield: { shape: 'none' },
+  weapon: { type: 'axes', metal: '#8a9298', wood: '#7a5838' },
+  attack: 'throw', attackKind: 'ranged', projectile: 'axe',
+  extras: ['satchel', 'pouch'], fx: { breath: 0.45 }, seed: 31649
+});
+U.define('vigdis', {
+  name: 'Vigdis', build: 'average', sex: 'f', heightScale: 1.0, accent: '#5fc0a0',
+  skin: '#b8947c', hair: { style: 'braid', color: '#3a2a20' }, beard: { style: 'none', color: '#3a2a20' },
+  head: { type: 'hood', color: '#2e3e3a' },
+  torso: { type: 'mail-short', tunic: '#2e4a46', length: 'knee', mail: '#7a8288', belt: '#2a1e16' },
+  legs: { trousers: '#2e3432', wraps: '#4a5a54', shoes: '#241a14' },
+  cloak: { color: '#22302e', length: 'knee', pin: false },
+  mantle: { type: 'collar', color: '#7a7468' },
+  shield: { shape: 'round', size: 0.7, pattern: 'spiral', colors: ['#2e4a46', '#d8d2bc'], rim: 'leather' },
+  weapon: { type: 'staff', metal: '#7a8288', wood: '#4e3c2a' },
+  attack: 'cast', attackKind: 'magic', projectile: 'bolt',
+  extras: ['pouch'], fx: { breath: 0.4 }, seed: 31757
+});
+U.define('toke', {
+  name: 'Toke', build: 'average', sex: 'm', heightScale: 0.97, accent: '#a9b1ba',
+  skin: '#b48a6e', hair: { style: 'topknot', color: '#9a6a36' }, beard: { style: 'stubble', color: '#8a5e30' },
+  head: { type: 'none' },
+  torso: { type: 'tunic', tunic: '#7a5a34', length: 'thigh', belt: '#3e2818' },
+  legs: { trousers: '#4e4a3e', wraps: '#7a6a4c', shoes: '#33241a' },
+  cloak: { color: '#5a4a34', length: 'short', pin: true },
+  shield: { shape: 'none' },
+  weapon: { type: 'axe', metal: '#80888f', wood: '#6b4d32' },
+  attack: 'chop', attackKind: 'melee', projectile: null,
+  extras: ['horn', 'pouch'], fx: { breath: 0.5 }, seed: 31867
+});
+U.define('dagny', {
+  name: 'Dagny', build: 'slim', sex: 'f', heightScale: 0.96, accent: '#b8c0c8',
+  skin: '#bc9680', hair: { style: 'long', color: '#a07a4a' }, beard: { style: 'none', color: '#a07a4a' },
+  head: { type: 'hood', color: '#5a5e4a' },
+  torso: { type: 'leather', tunic: '#55573f', length: 'thigh', belt: '#3a2618' },
+  legs: { trousers: '#44443a', wraps: '#6a6250', shoes: '#30221a' },
+  cloak: { color: '#4a4e3e', length: 'knee', pin: false },
+  weapon: { type: 'bow', wood: '#8a6440' },
+  attack: 'bow', attackKind: 'ranged', projectile: 'arrow',
+  extras: ['quiver', 'pouch'], fx: { breath: 0.4 }, seed: 31973
+});
+U.define('stein', {
+  name: 'Stein', build: 'broad', sex: 'm', heightScale: 1.0, accent: '#9aa4ae',
+  skin: '#a4785e', hair: { style: 'short', color: '#b0aca4' }, beard: { style: 'long', color: '#bcb8b0' },
+  head: { type: 'cap', color: '#4a3a2a', metal: '#6a6e72' },
+  torso: { type: 'leather', tunic: '#5a4a3a', length: 'knee', belt: '#3a2618' },
+  legs: { trousers: '#3e3a32', wraps: '#5e5442', shoes: '#2e2218' },
+  mantle: { type: 'collar', color: '#6a6052' },
+  shield: { shape: 'round', size: 0.88, pattern: 'plain', colors: ['#6a5034', '#6a5034'], rim: 'iron', faded: true },
+  weapon: { type: 'spear', metal: '#80888e', wood: '#6a4e34' },
+  attack: 'thrust', attackKind: 'melee', projectile: null,
+  extras: ['seax'], fx: { breath: 0.4 }, seed: 32083
+});
 })();

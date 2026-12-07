@@ -72,7 +72,11 @@
     p.appendChild(h('div.camp-note.tiny', null, 'Test build ' + W.VERSION + '. Every name, number and picture is a stand-in. ',
       h('button.linkbtn', { type: 'button', onclick: function () { UI.sfx('ui_open'); UI.patchNotes(); } }, 'What is new')));
     /* the first time a build is opened, its patch notes come up once; a new player is not shown them */
-    if (S.d.settings.notesSeen !== W.VERSION) { var showNotes = !S.d.isNew; S.d.settings.notesSeen = W.VERSION; S.save(); if (showNotes) setTimeout(UI.patchNotes, 350); }
+    var showNotes = false, late = S.takeJoinNote();
+    if (S.d.settings.notesSeen !== W.VERSION) { showNotes = !S.d.isNew; S.d.settings.notesSeen = W.VERSION; S.save(); }
+    /* heroes who joined for stages won before they existed are announced first, then the patch notes */
+    if (late.length) setTimeout(function () { UI.unlocked(UI.joinCards(late, true), showNotes ? UI.patchNotes : null); }, 350);
+    else if (showNotes) setTimeout(UI.patchNotes, 350);
   } });
 
   /* ================= Campaign ================= */
@@ -312,9 +316,22 @@
     if (out.unlockedHard) cards.push({ kind: 'Unlocked', name: 'Hard mode, chapter ' + stage.ch, text: 'The same ten stages with stronger enemies and better gear.', icon: 'skull' });
     if (out.gifts && out.gifts.length) cards.push({ kind: 'A gift', name: (({ 2: 'Two', 3: 'Three', 4: 'Four' })[out.gifts.length] || out.gifts.length) + ' ' + D.rarity[out.gifts[0].rarity].name + ' pieces of gear', icon: 'crown',
       text: out.gifts.map(function (g) { return g.name; }).join(', ') + '. They are in your bag: put them on from the Heroes screen.' });
+    if (out.joined && out.joined.length) cards = cards.concat(UI.joinCards(out.joined));
     if (cards.length) UI.unlocked(cards);
     if (win && S.contOpen()) contGo(S.d.settings.cont || '');
     return box;
+  };
+  /* The notice for heroes who have joined (D.joins): one each, or one for all of them when a save catches up on several. */
+  UI.joinCards = function (ids, late) {
+    UI.heroesAll();
+    function where(who) { return ' Open the Heroes screen to add ' + who + ' to your team.'; }
+    if (ids.length > 2) return [{ kind: 'Joined you', icon: 'heroes', name: ids.length + ' new heroes',
+      text: ids.map(function (id) { return D.heroes[id].name; }).join(', ').replace(/, ([^,]*)$/, ' and $1') + ' have joined you' + (late ? ', for Campaign stages you had already won.' : '.') + where('them') }];
+    return ids.map(function (id) {
+      var d = D.heroes[id];
+      return { kind: 'Joined you', hero: id, icon: 'flag', name: d.name,
+        text: d.title + '. ' + D.rarity[d.rarity].name + ' ' + UI.roleName(d.role) + ' hero, ' + UI.className(id) + '.' + (late ? ' Joined for a Campaign stage you had already won.' : '') + where(d.name) };
+    });
   };
   /* A full-screen notice for something that has just opened, or a gift. Several are shown one after another. */
   UI.unlocked = function (cards, done) {
@@ -322,7 +339,7 @@
     function draw() {
       var c = cards[i]; el.textContent = '';
       el.appendChild(h('div.unlock-in', null,
-        h('div.unlock-kind', { text: c.kind }), h('div.unlock-ic', null, UI.icon(c.icon, 72)), h('div.unlock-name', { text: c.name }), h('p.unlock-text', { text: c.text }),
+        h('div.unlock-kind', { text: c.kind }), h('div.unlock-ic' + (c.hero ? '.hero' : ''), null, c.hero ? UI.face(c.hero, 112) : UI.icon(c.icon, 72)), h('div.unlock-name', { text: c.name }), h('p.unlock-text', { text: c.text }),
         cards.length > 1 ? h('div.tiny.dim', { text: (i + 1) + ' of ' + cards.length }) : null,
         UI.btn(i < cards.length - 1 ? 'Next' : 'Got it', 'gold big', function () { i++; if (i < cards.length) { UI.sfx('level_up'); draw(); } else { el.remove(); if (done) done(); } })));
     }

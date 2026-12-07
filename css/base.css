@@ -6,7 +6,7 @@
   --ink: #0b0f15; --slate: #161c25; --slate2: #212a36; --slate3: #2d3948; --iron: #3d444d; --steel: #93a0ad;
   --bone: #ece5d2; --dim: #a3acb6; --faint: #6f7985;
   --gold: #d7a440; --gold2: #f4d684; --gold-deep: #8a5f17; --blood: #b0362c; --moss: #6f9358; --ice: #86cde0; --ember: #e8772e;
-  --common: #a9b1ba; --rare: #5b9be6; --epic: #b074ea; --legendary: #f0bf55;
+  --common: #a9b1ba; --uncommon: #63b56b; --rare: #5b9be6; --epic: #b074ea; --legendary: #f0bf55;
   --tex-iron: none; --tex-steel: none; --tex-darkwood: none; --tex-wood: none; --tex-leather: none; --tex-parchment: none; --tex-stone: none; --tex-cloth: none; --tex-mail: none;
   --head: 'Cinzel', 'Trajan Pro', Georgia, serif; --body: 'Alegreya Sans', 'Segoe UI', system-ui, sans-serif;
   --top-h: 54px; --nav-h: 62px; --safe-b: env(safe-area-inset-bottom, 0px); --safe-t: env(safe-area-inset-top, 0px);
@@ -87,7 +87,7 @@ p { margin: 0 0 8px; }
 /* ---------- Chips, tags, bars ---------- */
 .chip { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 10px 0 5px; border-radius: 15px; font-weight: 700; font-size: 15px; background: rgba(8,10,14,0.78); border: 1px solid rgba(255,255,255,0.1); box-shadow: 0 2px 6px rgba(0,0,0,0.5); }
 .tag { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 700; letter-spacing: 0.03em; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12); white-space: nowrap; }
-.tag.common { color: var(--common); border-color: rgba(169,177,186,0.45); } .tag.rare { color: #8fc0ff; border-color: rgba(91,155,230,0.6); background: rgba(91,155,230,0.12); }
+.tag.common { color: var(--common); border-color: rgba(169,177,186,0.45); } .tag.uncommon { color: #9ad6a0; border-color: rgba(99,181,107,0.6); background: rgba(99,181,107,0.12); } .tag.rare { color: #8fc0ff; border-color: rgba(91,155,230,0.6); background: rgba(91,155,230,0.12); }
 .tag.epic { color: #d2a6ff; border-color: rgba(176,116,234,0.6); background: rgba(176,116,234,0.13); } .tag.legendary { color: var(--gold2); border-color: rgba(240,191,85,0.65); background: rgba(240,191,85,0.13); }
 .bar { position: relative; height: 10px; border-radius: 5px; background: #07090c; border: 1px solid #000; box-shadow: 0 1px 0 rgba(255,255,255,0.08); overflow: hidden; }
 .bar > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: linear-gradient(180deg, #f4d684, #c08a26); transition: width 0.35s; }
@@ -101,7 +101,7 @@ p { margin: 0 0 8px; }
 /* ---------- Cards ---------- */
 .card { position: relative; border-radius: 8px; overflow: hidden; background: #10151c; border: 2px solid var(--iron); box-shadow: 0 4px 10px rgba(0,0,0,0.5); cursor: pointer; transition: transform 0.08s; }
 .card:active { transform: scale(0.98); }
-.card.common { border-color: #6d7680; } .card.rare { border-color: var(--rare); box-shadow: 0 4px 10px rgba(0,0,0,0.5), 0 0 10px rgba(91,155,230,0.25); }
+.card.common { border-color: #6d7680; } .card.uncommon { border-color: var(--uncommon); box-shadow: 0 4px 10px rgba(0,0,0,0.5), 0 0 8px rgba(99,181,107,0.2); } .card.rare { border-color: var(--rare); box-shadow: 0 4px 10px rgba(0,0,0,0.5), 0 0 10px rgba(91,155,230,0.25); }
 .card.epic { border-color: var(--epic); box-shadow: 0 4px 10px rgba(0,0,0,0.5), 0 0 12px rgba(176,116,234,0.3); } .card.legendary { border-color: var(--legendary); box-shadow: 0 4px 10px rgba(0,0,0,0.5), 0 0 14px rgba(240,191,85,0.4); }
 .card.sel { outline: 3px solid var(--gold2); outline-offset: 1px; }
 .card.locked img.portrait { filter: grayscale(1) brightness(0.45); }

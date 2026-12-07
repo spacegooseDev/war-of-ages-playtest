@@ -48,7 +48,7 @@
       setTimeout(function () { if (card.isConnected) UI.sfx(x.rarity === 'legendary' ? 'level_up' : x.rarity === 'epic' ? 'star' : 'equip', { pitch: 1 + i * 0.08 }); }, 350 + i * 600);
     });
     var dups = res.list.filter(function (x) { return !x.isNew; }).length, fresh = n - dups, lines = [];
-    if (fresh) lines.push(fresh === 1 ? '1 new hero has joined you.' : fresh + ' new heroes have joined you.');
+    if (fresh) { UI.heroesAll(); lines.push(fresh === 1 ? '1 new hero has joined you.' : fresh + ' new heroes have joined you.'); }
     if (dups) lines.push(plural(dups, 'duplicate', 'duplicates') + ': rank up the hero or break the copy down, on the hero\'s page.');
     if (res.sigil) lines.push('Your next Sigil starts at ' + pct(S.sigilChance()) + ' Legendary.');
     var m = UI.modal({ cls: 'su-reveal.' + top, sticky: true, wide: n > 2, body: [
@@ -70,7 +70,7 @@
     var c = D.summon, m = S.d.mats, info = S.summonInfo(load), o = S.rarityOdds(load.rarity);
     p.appendChild(h('div.panel.wood.su-head', null, UI.icon('summon', 52),
       h('div.grow', null, h('h2', { text: 'Summon heroes' }),
-        h('div.small.dim', { text: 'Every hero in the world is held here. Load materials to bring heroes back. The chances are always shown before you summon.' }))));
+        h('div.small.dim', { text: 'Every ' + D.summonRarities.map(function (r) { return D.rarity[r].name; }).join(', ').replace(/, ([^,]*)$/, ' and $1') + ' hero is held here. Load materials to bring heroes back. The chances are always shown before you summon.' }))));
     p.appendChild(h('div.tabs', null,
       h('button.tab.on', { type: 'button' }, 'Age I · Vikings'),
       h('button.tab.locked', { type: 'button', onclick: function () { UI.sfx('ui_error'); UI.toast(D.ages.second.blurb); } }, UI.icon('lock', 14), ' ' + D.ages.second.name)));
@@ -147,7 +147,9 @@
     p.appendChild(box);
 
     /* Who is held here */
-    p.appendChild(UI.titleBar('Held here  ' + S.ownedIds().length + ' / ' + D.heroOrder.length));
+    var held = D.heroOrder.filter(function (id) { return D.summonRarities.indexOf(D.heroes[id].rarity) >= 0; });
+    p.appendChild(UI.titleBar('Held here  ' + held.filter(S.owned).length + ' / ' + held.length));
+    if (D.joins.length) p.appendChild(h('div.tiny.dim', { style: 'margin:-4px 0 8px', text: 'Common and Uncommon heroes are not held here. They join you in the Campaign.' }));
     ['legendary', 'epic', 'rare'].forEach(function (rar) {
       var ids = S.pool(rar);
       p.appendChild(h('div.su-pool-head', null, UI.rarityTag(rar), h('span.tiny.dim', { text: ids.filter(S.owned).length + ' of ' + ids.length + ' with you' })));
@@ -222,7 +224,7 @@
       UI.btn('Get every hero', 'dark sm', give('heroes', 'level_up'), { icon: 'heroes' }),
       UI.btn('A spare copy of each', 'dark sm', give('copies', 'equip'), { icon: 'plus' }),
       UI.btn('All heroes +5 levels', 'dark sm', give('levels', 'level_up'), { icon: 'upgrade' }),
-      UI.btn('Back to the starter team', 'red sm', function () { UI.confirm('Back to the starter team?', 'Every hero except the four starters leaves, and ranks and spare copies are cleared. Levels, gear, Silver and stages stay.', 'Do it', function () { S.cheat('starters'); UI.refresh(); }, true); }, { icon: 'trash' })),
+      UI.btn('Back to the starter team', 'red sm', function () { UI.confirm('Back to the starter team?', 'Every summoned hero leaves, and ranks and spare copies are cleared. The four starters stay, and so do heroes who joined in the Campaign. Levels, gear, Silver and stages stay.', 'Do it', function () { S.cheat('starters'); UI.refresh(); }, true); }, { icon: 'trash' })),
       h('p.tiny.dim', { style: 'margin:8px 0 0', text: 'You have ' + S.ownedIds().length + ' of ' + D.heroOrder.length + ' heroes and ' + plural(S.spareTotal(), 'spare copy', 'spare copies') + '.' })));
 
     p.appendChild(UI.titleBar('Stages and fights'));

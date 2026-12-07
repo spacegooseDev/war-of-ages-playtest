@@ -10,12 +10,24 @@
 
   D.rarity = {
     common:    { name: 'Common',    mult: 1.00, color: '#a9b1ba', gear: 1.00, subs: 0, order: 0 },
+    uncommon:  { name: 'Uncommon',  mult: 1.05, color: '#63b56b', gear: 1.00, subs: 0, order: 0.5 },   /* heroes only (stand-in numbers); no gear is Uncommon */
     rare:      { name: 'Rare',      mult: 1.10, color: '#5b9be6', gear: 1.25, subs: 1, order: 1 },
     epic:      { name: 'Epic',      mult: 1.22, color: '#b074ea', gear: 1.55, subs: 2, order: 2 },
     legendary: { name: 'Legendary', mult: 1.36, color: '#f0bf55', gear: 1.90, subs: 3, order: 3 }
   };
-  D.rarityOrder = ['common', 'rare', 'epic', 'legendary'];
+  D.rarityOrder = ['common', 'rare', 'epic', 'legendary'];   /* the rarities gear comes in */
   D.roles = { attack: 'Attack', defense: 'Defense', support: 'Support' };
+  /* Three classes, with the weapon inside: a hero's class follows the weapon they carry (D.horde.heroWeapon).
+     A class is a label to read a hero by; it changes no number. */
+  D.classes = {
+    melee:  { name: 'Melee',  text: 'Blades and spears. In Horde Defense they fight at the wall; a Support hero can also take a tower.' },
+    ranged: { name: 'Ranged', text: 'Bows and thrown axes. In Horde Defense they can take a tower.' },
+    mage:   { name: 'Mage',   text: 'Spells. In Horde Defense they can take a tower.' }
+  };
+  D.classOrder = ['melee', 'ranged', 'mage'];
+  D.weaponClass = { blade: 'melee', spear: 'melee', bow: 'ranged', axes: 'ranged', spell: 'mage' };
+  D.weaponOf = function (id) { return D.horde.heroWeapon[id] || 'blade'; };
+  D.classOf = function (id) { return D.weaponClass[D.weaponOf(id)] || 'melee'; };
 
   D.ages = {
     viking: { name: 'The Viking Age', short: 'Vikings', years: '793 to 1066',
@@ -48,7 +60,8 @@
   function S(id, name, icon, cd, kind, target, desc, fx) { return { id: id, name: name, icon: icon, cd: cd, kind: kind, target: target, desc: desc, fx: fx }; }
 
   /* ---------- Heroes: the Viking Age ----------
-     Heroes are Rare, Epic or Legendary, and a hero's rarity never changes (from the design). Common is for gear only.
+     A hero's rarity never changes (from the design). Rare, Epic and Legendary heroes come from summoning; Common and
+     Uncommon heroes join in the Campaign (D.joins).
      The design's Mythic heroes (real and mythological figures, Norse gods for the Vikings) are not in the tester yet. */
   D.heroes = {
     ketil: { id: 'ketil', name: 'Ketil', title: 'Raider', age: 'viking', role: 'attack', rarity: 'rare',
@@ -204,12 +217,87 @@
         S('svanhild1', 'Gale', 'storm', 0, 'magic', 'enemy', 'Strikes one enemy. 35% chance to lower its Speed for 2 turns.', [{ k: 'dmg', m: 1.05 }, { k: 'debuff', id: 'spdDown', turns: 2, chance: 0.35 }]),
         S('svanhild2', 'Riptide', 'curse', 3, 'magic', 'all', 'Strikes every enemy and pushes back their next turns.', [{ k: 'dmg', m: 0.8 }, { k: 'tm', v: -0.12, to: 'all' }]),
         S('svanhild3', 'Maelstrom', 'storm', 5, 'magic', 'all', 'A great storm on every enemy. 25% chance to Stun each for 1 turn.', [{ k: 'dmg', m: 1.2 }, { k: 'debuff', id: 'stun', turns: 1, chance: 0.25 }])
+      ] },
+    /* Eight more heroes: a Legendary Defense, a Legendary Support, and the first Uncommon and Common heroes. Some are made
+       for one mode. Stand-ins like the rest. */
+    arnbjorg: { id: 'arnbjorg', name: 'Arnbjorg', title: 'Axe-Warden', age: 'viking', role: 'defense', rarity: 'legendary',
+      base: { hp: 1260, atk: 60, def: 90, spd: 96, crit: 8 },
+      lore: 'She holds the shield in one hand and throws with the other, and she has never needed a third.',
+      passive: { id: 'bulwark', name: 'Iron Hide', desc: 'Arnbjorg takes 18% less damage.', reduce: 0.18 },
+      skills: [
+        S('arnbjorg1', 'Bearded Axe', 'throw_axe', 0, 'ranged', 'enemy', 'Throws an axe at one enemy, harder the more Defense Arnbjorg has. 30% chance to lower its Attack for 2 turns.', [{ k: 'dmg', m: 0.75, scale: 'def' }, { k: 'debuff', id: 'atkDown', turns: 2, chance: 0.3 }]),
+        S('arnbjorg2', 'Plant the Shield', 'guard', 4, 'support', 'self', 'Taunts every enemy and gives Arnbjorg a Shield worth 15% of her max health, both for 2 turns.', [{ k: 'buff', id: 'taunt', turns: 2, to: 'self' }, { k: 'buff', id: 'shield', turns: 2, to: 'self', pctHp: 0.15 }]),
+        S('arnbjorg3', 'Break Their Boast', 'volley', 4, 'ranged', 'all', 'Knocks one helpful effect off every enemy (a Shield, a Taunt, a raised stat), then throws axes at them, harder the more Defense Arnbjorg has.', [{ k: 'strip', n: 1 }, { k: 'dmg', m: 0.5, scale: 'def' }])
+      ] },
+    ingunn: { id: 'ingunn', name: 'Ingunn', title: 'Charm-Singer', age: 'viking', role: 'support', rarity: 'legendary',
+      base: { hp: 1040, atk: 90, def: 60, spd: 106, crit: 8 },
+      lore: 'Sailors pay her to sing over their ships. None of them has ever asked for the silver back.',
+      passive: { id: 'verse', name: 'Long Song', desc: 'Helpful effects Ingunn gives last 1 turn longer.' },
+      skills: [
+        S('ingunn1', 'Sharp Charm', 'curse', 0, 'magic', 'enemy', 'Strikes one enemy and heals the most wounded ally a little.', [{ k: 'dmg', m: 0.85 }, { k: 'heal', m: 0.35, to: 'lowest' }]),
+        S('ingunn2', 'Charm of Shelter', 'rune', 3, 'support', 'allies', 'Gives every ally a Shield worth 6% of Ingunn\'s max health for 2 turns and removes one harm from each.', [{ k: 'buff', id: 'shield', turns: 2, to: 'allies', pctHp: 0.06 }, { k: 'cleanse', to: 'allies', n: 1 }]),
+        S('ingunn3', 'Healing Song', 'heal', 5, 'support', 'allies', 'Heals every ally and raises their Attack for 2 turns.', [{ k: 'heal', m: 0.8, to: 'allies' }, { k: 'buff', id: 'atkUp', turns: 2, to: 'allies' }])
+      ] },
+    grim: { id: 'grim', name: 'Grim', title: 'Trapper', age: 'viking', role: 'attack', rarity: 'uncommon',
+      base: { hp: 960, atk: 98, def: 52, spd: 115, crit: 10 },
+      lore: 'He has snared everything that walks in the northern woods, and he is not fussy about what comes next.',
+      passive: { id: 'bloodScent', name: 'Cruel Barbs', desc: 'Grim deals 35% more damage to Bleeding enemies.', bonus: 0.35 },
+      skills: [
+        S('grim1', 'Snare Jab', 'pierce', 0, 'melee', 'enemy', 'Strikes one enemy. 40% chance to lower its Speed for 2 turns.', [{ k: 'dmg', m: 1.3 }, { k: 'debuff', id: 'spdDown', turns: 2, chance: 0.4 }]),
+        S('grim2', 'Barbed Snare', 'trap', 2, 'melee', 'enemy', 'Strikes one enemy, causes Bleeding for 2 turns and lowers its Defense for 2 turns.', [{ k: 'dmg', m: 1.7 }, { k: 'debuff', id: 'bleed', turns: 2, chance: 1 }, { k: 'debuff', id: 'defDown', turns: 2, chance: 1 }]),
+        S('grim3', 'Run It Down', 'mark', 4, 'melee', 'enemy', 'Strikes one enemy, Marks it for 2 turns so it takes 25% more damage, and pushes back its next turn.', [{ k: 'dmg', m: 2.5 }, { k: 'debuff', id: 'mark', turns: 2, chance: 1 }, { k: 'tm', v: -0.3, to: 'target' }])
+      ] },
+    finn: { id: 'finn', name: 'Finn', title: 'Wright', age: 'viking', role: 'support', rarity: 'uncommon',
+      base: { hp: 1000, atk: 74, def: 62, spd: 90, crit: 6 },
+      lore: 'He builds gates for a living. He has never once been paid to open one.',
+      passive: { id: 'tempered', name: 'Seasoned Oak', desc: 'Finn\'s Defense cannot be lowered.' },
+      skills: [
+        S('finn1', 'Hatchet Toss', 'throw_axe', 0, 'ranged', 'enemy', 'Throws a hatchet at one enemy.', [{ k: 'dmg', m: 0.85 }]),
+        S('finn2', 'Patch the Shields', 'guard', 4, 'support', 'allies', 'Gives every ally a Shield worth 6% of Finn\'s max health for 2 turns.', [{ k: 'buff', id: 'shield', turns: 2, to: 'allies', pctHp: 0.06 }]),
+        S('finn3', 'Shore Up', 'hammer', 5, 'support', 'ally', 'Gives the most wounded ally a Shield worth 15% of Finn\'s max health and raises their Defense, both for 2 turns.', [{ k: 'buff', id: 'shield', turns: 2, to: 'lowest', pctHp: 0.15 }, { k: 'buff', id: 'defUp', turns: 2, to: 'lowest' }])
+      ] },
+    vigdis: { id: 'vigdis', name: 'Vigdis', title: 'Rune-Carver', age: 'viking', role: 'defense', rarity: 'uncommon',
+      base: { hp: 1150, atk: 80, def: 80, spd: 102, crit: 6 },
+      lore: 'She cuts a ring of runes into the ground before every fight and dares the enemy to cross it.',
+      passive: { id: 'bulwark', name: 'Rune-Warded', desc: 'Vigdis takes 12% less damage.', reduce: 0.12 },
+      skills: [
+        S('vigdis1', 'Binding Word', 'curse', 0, 'magic', 'enemy', 'Strikes one enemy. 30% chance to lower its Attack for 2 turns.', [{ k: 'dmg', m: 0.85 }, { k: 'debuff', id: 'atkDown', turns: 2, chance: 0.3 }]),
+        S('vigdis2', 'Ward Circle', 'rune', 4, 'support', 'allies', 'Taunts every enemy and gives every ally a Shield worth 8% of Vigdis\'s max health, both for 2 turns.', [{ k: 'buff', id: 'taunt', turns: 2, to: 'self' }, { k: 'buff', id: 'shield', turns: 2, to: 'allies', pctHp: 0.08 }]),
+        S('vigdis3', 'Hex of Weakness', 'storm', 5, 'magic', 'all', 'Strikes every enemy and lowers their Attack for 2 turns (60% chance each).', [{ k: 'dmg', m: 0.75 }, { k: 'debuff', id: 'atkDown', turns: 2, chance: 0.6 }])
+      ] },
+    toke: { id: 'toke', name: 'Toke', title: 'Horn-Blower', age: 'viking', role: 'support', rarity: 'common',
+      base: { hp: 1000, atk: 78, def: 58, spd: 112, crit: 6 },
+      lore: 'He cannot sing and he cannot fight much, but every crew he has blown the horn for has got there first.',
+      passive: { id: 'foresight', name: 'Early Horn', desc: 'With Toke on the team, every ally starts the fight 20% closer to their first turn.', tm: 0.2 },
+      skills: [
+        S('toke1', 'Rough Swing', 'strike', 0, 'melee', 'enemy', 'Strikes one enemy and brings every ally\'s next turn 10% closer.', [{ k: 'dmg', m: 0.8 }, { k: 'tm', v: 0.1, to: 'allies' }]),
+        S('toke2', 'Sound the Horn', 'roar', 3, 'support', 'allies', 'Raises every ally\'s Speed for 2 turns and brings all their next turns 30% closer.', [{ k: 'buff', id: 'spdUp', turns: 2, to: 'allies' }, { k: 'tm', v: 0.3, to: 'allies' }]),
+        S('toke3', 'War Cry', 'rally', 4, 'support', 'allies', 'Raises every ally\'s Attack for 2 turns and removes one harm from each.', [{ k: 'buff', id: 'atkUp', turns: 2, to: 'allies' }, { k: 'cleanse', to: 'allies', n: 1 }])
+      ] },
+    dagny: { id: 'dagny', name: 'Dagny', title: 'Lookout', age: 'viking', role: 'attack', rarity: 'common',
+      base: { hp: 760, atk: 120, def: 40, spd: 90, crit: 10 },
+      lore: 'She sees a sail on the sea before anyone else sees the sea. Close up she is less sure of herself.',
+      passive: { id: 'keenEye', name: 'Far Sight', desc: 'Dagny has +15% critical chance.', crit: 15 },
+      skills: [
+        S('dagny1', 'Long Shot', 'arrow', 0, 'ranged', 'enemy', 'Shoots one enemy.', [{ k: 'dmg', m: 0.95 }]),
+        S('dagny2', 'Warning Shots', 'volley', 3, 'ranged', 'all', 'Two arrows at random enemies.', [{ k: 'dmg', m: 0.7, to: 'random', n: 2 }]),
+        S('dagny3', 'Signal Fire', 'volley', 4, 'ranged', 'all', 'Shoots every enemy.', [{ k: 'dmg', m: 0.55 }])
+      ] },
+    stein: { id: 'stein', name: 'Stein', title: 'Gatekeeper', age: 'viking', role: 'defense', rarity: 'common',
+      base: { hp: 1320, atk: 76, def: 96, spd: 96, crit: 6 },
+      lore: 'He kept the gate of a small steading for thirty years, and nobody he did not like ever came through it.',
+      passive: { id: 'bulwark', name: 'Stout', desc: 'Stein takes 10% less damage.', reduce: 0.1 },
+      skills: [
+        S('stein1', 'Shove', 'bash', 0, 'melee', 'enemy', 'Strikes one enemy, harder the more Defense Stein has.', [{ k: 'dmg', m: 0.75, scale: 'def' }]),
+        S('stein2', 'Bar the Door', 'guard', 4, 'support', 'self', 'Taunts every enemy and gives himself Mending, both for 2 turns.', [{ k: 'buff', id: 'taunt', turns: 2, to: 'self' }, { k: 'buff', id: 'regen', turns: 2, to: 'self' }]),
+        S('stein3', 'Stand Behind Me', 'rally', 5, 'support', 'ally', 'Gives the most wounded ally a Shield worth 22% of Stein\'s max health for 2 turns.', [{ k: 'buff', id: 'shield', turns: 2, to: 'lowest', pctHp: 0.22 }])
       ] }
   };
-  D.heroOrder = ['ketil', 'ylva', 'torvald', 'eira', 'sigrid', 'hallvard', 'brand', 'ulf', 'runa', 'hrafn', 'astrid', 'bjorn', 'gudrun', 'leif', 'thyra', 'njal', 'svanhild'];
+  D.heroOrder = ['ketil', 'ylva', 'torvald', 'eira', 'sigrid', 'hallvard', 'brand', 'ulf', 'runa', 'hrafn', 'astrid', 'bjorn', 'gudrun', 'leif', 'thyra', 'njal', 'svanhild', 'arnbjorg', 'ingunn', 'grim', 'finn', 'vigdis', 'toke', 'dagny', 'stein'];
   /* The starter team: 1 Legendary, 1 Epic and 2 Rares (from the design). Which heroes fill it is a stand-in. */
   D.starters = ['hrafn', 'ulf', 'torvald', 'eira'];
-  D.heroRarities = ['rare', 'epic', 'legendary'];
+  D.heroRarities = ['common', 'uncommon', 'rare', 'epic', 'legendary'];
+  D.summonRarities = ['rare', 'epic', 'legendary'];   /* what summoning can bring */
 
   /* ---------- Enemies: the Unwritten (histories that never happened) ---------- */
   var KIND = {
@@ -400,13 +488,14 @@
         text: 'Reaches most of the way up the road. Hits every enemy in a small circle.', cover: 'Covers their own lane and the one on each side.', perk3: 'The circle is a third wider.', perk5: 'The circle is wider again.' }
     },
     heroWeapon: { ketil: 'spear', ylva: 'bow', torvald: 'spear', eira: 'spear', sigrid: 'blade', hallvard: 'blade', brand: 'blade', ulf: 'blade', runa: 'spell',
-      hrafn: 'blade', astrid: 'spear', bjorn: 'blade', gudrun: 'spear', leif: 'axes', thyra: 'blade', njal: 'spell', svanhild: 'spell' },
+      hrafn: 'blade', astrid: 'spear', bjorn: 'blade', gudrun: 'spear', leif: 'axes', thyra: 'blade', njal: 'spell', svanhild: 'spell',
+      arnbjorg: 'axes', ingunn: 'spell', grim: 'spear', finn: 'axes', vigdis: 'spell', toke: 'blade', dagny: 'bow', stein: 'spear' },
     /* How a blade is used. A cleaver also strikes into the lanes beside their own; a duellist fights one enemy at a time and hits it much harder. */
     styles: {
       cleave: { name: 'Cleaver', wide: 0.6, lean: 0.3, text: 'Best against crowds: when their own lane is clear they strike into the lanes beside it.' },
       duel: { name: 'Duellist', dmg: 1.45, pierce: [0, 0.25, 0.5], text: 'Best against elites and bosses: one enemy at a time, hit 45% harder.', perk3: 'Ignores a quarter of the armour.', perk5: 'Ignores half of the armour.' }
     },
-    heroStyle: { sigrid: 'cleave', bjorn: 'cleave', thyra: 'cleave', ulf: 'duel', hrafn: 'duel', brand: 'duel', hallvard: 'duel' },
+    heroStyle: { sigrid: 'cleave', bjorn: 'cleave', thyra: 'cleave', ulf: 'duel', hrafn: 'duel', brand: 'duel', hallvard: 'duel', toke: 'duel' },
     /* What each Support hero adds. Help for the others reaches the places right next to theirs. */
     helps: {
       mend: { name: 'Mends the gate', icon: 'heal', text: 'Mends the gate all through the fight.' },
@@ -414,7 +503,7 @@
       might: { name: 'Emboldens', icon: 'rally', amt: 0.15, text: 'The heroes at the places next to theirs hit 15% harder.' },
       chill: { name: 'Slows', icon: 'curse', slow: 0.3, hold: 2, text: 'Their spells slow what they hit by 30% for 2 seconds (elites and bosses by half as much).' }
     },
-    heroHelp: { eira: 'mend', gudrun: 'mend', hallvard: 'haste', njal: 'might', runa: 'chill' },
+    heroHelp: { eira: 'mend', gudrun: 'mend', hallvard: 'haste', njal: 'might', runa: 'chill', ingunn: 'might', finn: 'mend', toke: 'haste' },
     /* Every champion's ultimate, named after a skill of their own. The player sets it off by tapping the hero's picture when it
        is charged. every is the seconds a full charge takes; dmg is in blows of the hero's Attack. reach and wide say where it
        lands, measured from the hero's place (from a tower it covers every lane). All of it is a stand-in. */
@@ -435,7 +524,15 @@
       leif: { kind: 'blast', id: 'blast', name: 'Run Them Ragged', icon: 'volley', every: 60, dmg: 1.6, pierce: 0.7, reach: 0.7, wide: 0.6, push: 0.12, text: 'An axe at every enemy they cover, and each is knocked back up the road.' },
       thyra: { kind: 'blast', id: 'blast', name: 'Whirl', icon: 'storm', every: 55, dmg: 1.5, reach: 0.2, wide: 0.6, times: 2, need: 3, text: 'Strikes everything at the wall in their lane and the lanes beside it, twice.' },
       njal: { kind: 'team', id: 'team', name: 'Call the Thing', icon: 'rally', every: 65, dur: 8, might: 0.4, text: 'Every hero hits 40% harder for 8 seconds.' },
-      svanhild: { kind: 'blast', id: 'blast', name: 'Maelstrom', icon: 'storm', every: 70, dmg: 1.3, pierce: 0.5, reach: 1, wide: 9, stun: 1.5, chance: 0.35, need: 8, text: 'A storm strikes every enemy on the road; about one in three is stunned.' }
+      svanhild: { kind: 'blast', id: 'blast', name: 'Maelstrom', icon: 'storm', every: 70, dmg: 1.3, pierce: 0.5, reach: 1, wide: 9, stun: 1.5, chance: 0.35, need: 8, text: 'A storm strikes every enemy on the road; about one in three is stunned.' },
+      arnbjorg: { kind: 'hold', id: 'hold', name: 'Plant the Shield', icon: 'guard', every: 55, dur: 6, cut: 0.6, text: 'The stretch of wall she guards (her lane and one each side, or around her tower) takes 60% less damage for 6 seconds.' },
+      ingunn: { kind: 'mend', id: 'mend', name: 'Healing Song', icon: 'heal', every: 60, heal: 0.15, text: 'Restores 15% of the gate at once.' },
+      grim: { kind: 'strike', id: 'strike', name: 'Barbed Snare', icon: 'trap', every: 55, dmg: 3, pierce: 0.45, reach: 0.2, wide: 0.2, bleed: 3, bleedT: 4, sunder: 0.5, sunderT: 6, text: '3 blows on the strongest enemy at the wall in his lane; it bleeds for 3 more blows over 4 seconds and its armour is halved for 6 seconds.' },
+      finn: { kind: 'mend', id: 'mend', name: 'Shore Up', icon: 'hammer', every: 60, heal: 0.12, over: 10, text: 'Mends 12% of the gate over 10 seconds.' },
+      vigdis: { kind: 'shield', id: 'mend', name: 'Ward Circle', icon: 'rune', every: 60, dur: 8, amt: 0.14, text: 'A ward on the gate soaks up damage worth 14% of the gate for 8 seconds.' },
+      toke: { kind: 'team', id: 'team', name: 'Sound the Horn', icon: 'roar', every: 65, dur: 6, haste: 0.25, text: 'Every hero strikes 25% faster for 6 seconds.' },
+      dagny: { kind: 'rain', id: 'rain', name: 'Signal Fire', icon: 'volley', every: 60, dmg: 1.6, n: 12, reach: 1, wide: 1, mark: 0.25, markT: 8, text: 'Twelve arrows fall on the enemies she covers, archers and seers first; each enemy hit takes 25% more damage from every hero for 8 seconds.' },
+      stein: { kind: 'hold', id: 'hold', name: 'Bar the Door', icon: 'guard', every: 55, dur: 8, cut: 0.5, text: 'The stretch of wall he stands at (his lane and one each side) takes 50% less damage for 8 seconds.' }
     },
     /* The three skills a hero can bring to the wall, in the order of their own skill list. The player picks one before the
        fight and it is that hero's ultimate. today marks the ultimate from before there was a choice: its rules are in ults
@@ -517,7 +614,39 @@
       svanhild: [
         { kind: 'strike', id: 'strike', dmg: 4, pierce: 0.5, reach: 0.85, wide: 0.6, slow: 0.4, slowT: 4, around: 0.1, every: 55, text: 'A gust on the strongest enemy in reach: 4 blows to it, and it and every enemy close around it are slowed 40% for 4 seconds (20% on elites and bosses).', tower: 'The same, any lane', good: 'Slowing a strong enemy and those around it, before the wall' },
         { kind: 'blast', id: 'blast', dmg: 1, pierce: 0.5, reach: 0.85, wide: 0.6, push: 0.1, every: 55, text: 'A wave down her three lanes: 1 blow each, knocking every enemy back a tenth of the road (elites and bosses half).', tower: 'Every lane, not just three', good: 'Buying time' },
-        { today: true, tower: 'The same', good: 'The whole road at once' }]
+        { today: true, tower: 'The same', good: 'The whole road at once' }],
+      arnbjorg: [
+        { kind: 'strike', id: 'strike', dmg: 4, def: 2, pierce: 0.7, reach: 0.62, wide: 0.6, every: 55, text: 'An axe worth 4 blows at the strongest enemy in her reach, over half way up the road, harder the more Defense she has.', tower: 'The same, any lane', good: 'A big enemy, before it reaches the wall' },
+        { today: true, tower: 'The same, around her tower', good: 'A crush on one stretch of the gate' },
+        { kind: 'blast', id: 'blast', dmg: 1.5, pierce: 0.7, reach: 0.62, wide: 0.6, sunder: 0.5, sunderT: 6, need: 3, every: 55, text: 'An axe at every enemy in her reach, three lanes wide: 1.5 blows each, and their armour is halved for 6 seconds.', tower: 'Every lane, not just three', good: 'Shield-bearers in a crowd' }],
+      ingunn: [
+        { kind: 'strike', id: 'strike', dmg: 3, pierce: 0.5, reach: 0.85, wide: 0.6, heal: 0.04, every: 55, text: '3 blows on the strongest enemy in her reach, and 4% of the gate is mended.', tower: 'The same, any lane', good: 'Fighting and mending at once' },
+        { kind: 'shield', id: 'mend', amt: 0.12, dur: 10, every: 60, text: 'A ward on the gate soaks up damage worth 12% of the gate for 10 seconds.', tower: 'The same', good: 'Stopping damage before it lands' },
+        { today: true, tower: 'The same', good: 'Saving a gate that is low' }],
+      grim: [
+        { kind: 'strike', id: 'strike', dmg: 3, pierce: 0.45, reach: 0.2, wide: 0.2, slow: 0.4, slowT: 4, every: 55, text: '3 blows on the strongest enemy at the wall in his lane, and it is slowed 40% for 4 seconds (elites and bosses 20%).', good: 'One enemy in his lane' },
+        { today: true, good: 'A tough enemy at his lane' },
+        { kind: 'strike', id: 'strike', dmg: 2, pierce: 0.45, reach: 0.2, wide: 0.2, mark: 0.25, markT: 6, every: 55, text: '2 blows on the strongest enemy at the wall in his lane; for 6 seconds it takes 25% more damage from every hero.', good: 'Marking an elite or boss at his lane' }],
+      finn: [
+        { kind: 'strike', id: 'strike', dmg: 4, pierce: 0.7, reach: 0.62, wide: 0.6, heal: 0.03, every: 55, text: 'A hatchet worth 4 blows at the strongest enemy in his reach, and 3% of the gate is mended.', tower: 'The same, any lane', good: 'Fighting and mending at once' },
+        { kind: 'shield', id: 'mend', amt: 0.14, dur: 8, every: 60, text: 'A ward on the gate soaks up damage worth 14% of the gate for 8 seconds.', tower: 'The same', good: 'Stopping damage before it lands' },
+        { today: true, tower: 'The same', good: 'Steady repair while the wall holds' }],
+      vigdis: [
+        { kind: 'strike', id: 'strike', dmg: 2, pierce: 0.5, reach: 0.85, wide: 0.6, soft: 0.3, softT: 8, every: 55, text: '2 blows on the strongest enemy in her reach; it hits the gate 30% softer for 8 seconds.', tower: 'The same, any lane', good: 'Blunting an elite or boss before it reaches the wall' },
+        { today: true, tower: 'The same', good: 'Stopping damage before it lands' },
+        { kind: 'blast', id: 'blast', dmg: 1, pierce: 0.5, reach: 0.85, wide: 0.6, soft: 0.25, softT: 8, need: 4, every: 60, text: 'Every enemy in her reach, three lanes wide, takes 1 blow and hits the gate 25% softer for 8 seconds.', tower: 'Every lane, not just three', good: 'Easing a crowd pounding the gate' }],
+      toke: [
+        { kind: 'strike', id: 'strike', dmg: 3, reach: 0.2, wide: 0.2, every: 55, text: '3 blows on the strongest enemy at the wall in his lane.', tower: 'Nothing. A blade does not strike from a tower', good: 'One enemy at his lane' },
+        { today: true, tower: 'The same', good: 'A big wave, with every hero fighting' },
+        { kind: 'team', id: 'team', dur: 6, might: 0.2, every: 65, text: 'Every hero hits 20% harder for 6 seconds.', tower: 'The same', good: 'A big wave, with every hero fighting' }],
+      dagny: [
+        { kind: 'strike', id: 'strike', dmg: 6, reach: 1, wide: 1, every: 55, text: '6 blows on the strongest enemy she can reach, however far up the road.', tower: 'The same, any lane', good: 'An elite far up the road' },
+        { kind: 'blast', id: 'blast', dmg: 2, reach: 1, wide: 1, pick: 'fast', max: 4, slow: 0.3, slowT: 4, need: 3, every: 55, text: 'Arrows at the 4 fastest enemies she can reach: 2 blows each, and 30% slower for 4 seconds (elites and bosses 15%).', tower: 'The same, any lane', good: 'Runners' },
+        { today: true, tower: 'The same, every lane', good: 'Archers, seers and a spread-out crowd' }],
+      stein: [
+        { kind: 'blast', id: 'blast', dmg: 2, reach: 0.2, wide: 0.2, push: 0.1, need: 3, every: 55, text: 'Shoves every enemy at the wall in his lane: 2 blows each, and each is pushed back a tenth of the road (elites and bosses half as far).', good: 'Buying time in a crowded lane' },
+        { today: true, good: 'A crush on his stretch of the gate' },
+        { kind: 'shield', id: 'mend', amt: 0.1, dur: 8, every: 60, text: 'A ward on the gate soaks up damage worth 10% of the gate for 8 seconds.', good: 'Pressure along the whole gate' }]
     },
     ultStart: [0.4, 0.7, 1],                        /* how full the ultimates are when a fight starts, by War horn level */
     ultUses: [2, 3, 4],                             /* how many times each button can be set off in a stage, by Rune stone level. A stand-in. */
@@ -676,6 +805,14 @@
 
   /* ---------- Patch notes: what changed in each build, newest first. Shown from the camp and from Settings. ---------- */
   D.patchNotes = [
+    { v: '0.13.0', date: '7 Dec 2026', title: 'Eight new heroes and three classes', items: [
+      'Eight new heroes, 25 in all. Two are Legendary and are not Attack heroes: Arnbjorg (Defense) and Ingunn (Support). They come from summoning, like the other Legendaries.',
+      'The first Uncommon and Common heroes: Grim, Finn and Vigdis (Uncommon), and Toke, Dagny and Stein (Common). They are not summoned. Each joins you the first time you win one Campaign stage, and the Heroes screen says which stage. Stages you had already won count, so those heroes have joined you now.',
+      'Some of the new heroes are made for one kind of fight. Grim and Toke do their best work in the Campaign and are weak in Horde Defense. Finn and Dagny are the other way round. The ratings show it.',
+      'Every hero now has a class, Melee, Ranged or Mage, shown with their weapon, such as "Melee · Spear". The Heroes screen can show one class at a time. A class is a label: it changes no number.',
+      'Ratings now run S, A, B, C and D. With 25 heroes, D marks the three weakest in each kind of fight. Some older heroes moved a letter because the roster grew.',
+      'Uncommon is a new rarity for heroes, between Common and Rare. Gear does not have it.',
+      'Heroes who joined in the Campaign cannot rank up in this build, because spare copies come only from summoning.'] },
     { v: '0.12.0', date: '7 Dec 2026', title: 'Recorded sounds', items: [
       'Sword swings, blade hits, blocks, arrow hits, heavy hits, coins and equipping gear now play short recordings in place of the sounds the game made itself. Most have a few takes, so the same one never plays twice running.',
       'A new switch, Recorded sounds, sits with the sound settings on the Settings page and on both pause screens. Off brings back the older sounds.',
@@ -818,6 +955,13 @@
     { ch: 1, st: 5, rarity: 'legendary', tier: 2, set: 'raider', slots: ['weapon', 'armor'] },
     { ch: 1, st: 10, rarity: 'epic', tier: 3, set: 'shieldwall', slots: ['weapon', 'helm', 'armor', 'charm'] }
   ];
+  /* Heroes who join for winning a Campaign stage on normal, once. Every Common and Uncommon hero comes this way and
+     never from summoning. Stand-ins: that they join like this at all, and the stage each joins at. */
+  D.joins = [
+    { ch: 1, st: 3, hero: 'toke' }, { ch: 1, st: 7, hero: 'stein' }, { ch: 1, st: 9, hero: 'dagny' },
+    { ch: 2, st: 2, hero: 'finn' }, { ch: 2, st: 4, hero: 'grim' }, { ch: 3, st: 2, hero: 'vigdis' }
+  ];
+  D.joinOf = function (id) { for (var i = 0; i < D.joins.length; i++) if (D.joins[i].hero === id) return D.joins[i]; return null; };
   /* What opens as the Campaign is played. Each gets a full-screen notice the moment it opens. */
   D.unlocks = {
     auto: { name: 'Auto', icon: 'auto', text: 'In a fight the Auto button now picks skills for you. Switch it on or off at any time, top right.' },

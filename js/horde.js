@@ -252,7 +252,8 @@
       h('div.row.between.wrap', null, h('div.tiny.caps.gold', { text: 'Ready for this stage?' }), h('span.tag' + (rd.count >= 2 ? '.good-tag' : ''), { text: rd.count + ' of 3' })),
       check(rd.lvl, 'Levels.', 'The heroes on the wall average level ' + rd.lvl.have + '. The horde is level ' + rd.lvl.need + '.'),
       check(rd.gear, 'Gear.', 'Their gear adds ' + rd.gear.have + '% to their numbers. This stage asks for ' + rd.gear.need + '%.'),
-      check(rd.champ, 'Champions.', 'Rarity and rank lift them ' + rd.champ.have + '% over plain Rare heroes. This stage asks for ' + rd.champ.need + '%.'),
+      check(rd.champ, 'Champions.', rd.champ.have < 0 ? 'Rarity and rank leave them ' + (-rd.champ.have) + '% below plain Rare heroes. This stage asks for ' + rd.champ.need + '% above.'
+        : 'Rarity and rank lift them ' + rd.champ.have + '% over plain Rare heroes. This stage asks for ' + rd.champ.need + '%.'),
       h('div.tiny.dim', { style: 'margin-top:6px', text: rd.count >= 2 ? 'The stage is built to be won with two of the three, if the heroes stand in the right places.'
         : 'The stage is built to need about two of the three, so this will most likely be lost. You can still try: losing costs nothing. Levels and gear come from the Campaign, champions from summoning.' })));
 

@@ -3,7 +3,7 @@ img.ic { display: inline-block; vertical-align: middle; flex: 0 0 auto; }
 img.face { display: block; border-radius: 5px; object-fit: cover; background: #0d1117; border: 1px solid rgba(0,0,0,0.8); box-shadow: 0 0 0 1px rgba(255,255,255,0.12); flex: 0 0 auto; }
 img.face.bossface { box-shadow: 0 0 0 2px var(--blood), 0 0 10px rgba(176,54,44,0.5); }
 .nm { font-family: var(--head); font-weight: 700; letter-spacing: 0.03em; }
-.common-text { color: #d5dae0; } .rare-text { color: #8fc0ff; } .epic-text { color: #d2a6ff; } .legendary-text { color: var(--gold2); }
+.common-text { color: #d5dae0; } .uncommon-text { color: #9ad6a0; } .rare-text { color: #8fc0ff; } .epic-text { color: #d2a6ff; } .legendary-text { color: var(--gold2); }
 .modal { position: relative; } .modal-x { position: absolute; right: 8px; top: 8px; width: 32px; height: 32px; min-height: 32px; z-index: 2; }
 .modal > h2 { padding: 0 34px; }
 .power-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 14px; }
@@ -132,6 +132,7 @@ input.range { flex: 1 1 auto; min-width: 0; height: 28px; accent-color: #d7a440;
 .hero-card .inteam { position: absolute; left: 4px; top: 26px; padding: 0 5px; border-radius: 8px; font-size: 10px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: #2a1c05; background: linear-gradient(180deg, #f1d589, #c5923a); }
 .hero-card .dot { top: 4px; right: 30px; }
 .hero-stage { text-align: left; } .hero-art { margin: -4px -4px 8px; border-radius: 7px; background: radial-gradient(ellipse at 50% 84%, rgba(169,177,186,0.30), rgba(0,0,0,0) 60%), linear-gradient(180deg, rgba(0,0,0,0.35), rgba(0,0,0,0.05)); }
+.hero-stage.uncommon .hero-art { background: radial-gradient(ellipse at 50% 84%, rgba(99,181,107,0.36), rgba(0,0,0,0) 60%), linear-gradient(180deg, rgba(0,0,0,0.35), rgba(0,0,0,0.05)); }
 .hero-stage.rare .hero-art { background: radial-gradient(ellipse at 50% 84%, rgba(91,155,230,0.40), rgba(0,0,0,0) 60%), linear-gradient(180deg, rgba(0,0,0,0.35), rgba(0,0,0,0.05)); }
 .hero-stage.epic .hero-art { background: radial-gradient(ellipse at 50% 84%, rgba(176,116,234,0.42), rgba(0,0,0,0) 60%), linear-gradient(180deg, rgba(0,0,0,0.35), rgba(0,0,0,0.05)); }
 .hero-stage.legendary .hero-art { background: radial-gradient(ellipse at 50% 84%, rgba(240,191,85,0.45), rgba(0,0,0,0) 60%), linear-gradient(180deg, rgba(0,0,0,0.35), rgba(0,0,0,0.05)); }
@@ -143,7 +144,7 @@ input.range { flex: 1 1 auto; min-width: 0; height: 28px; accent-color: #d7a440;
 .sk-ic { width: 46px; height: 46px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex: 0 0 auto; background: radial-gradient(circle at 40% 30%, #3a4654, #0b0f15 78%); border: 2px solid var(--gold-deep); box-shadow: 0 2px 5px rgba(0,0,0,0.6); }
 .sk-ic.passive { border-color: #4c5661; border-radius: 9px; }
 .hi-top { display: flex; gap: 12px; align-items: flex-start; } .hi-art { width: 150px; flex: 0 0 auto; border-radius: 8px; background: radial-gradient(ellipse at 50% 84%, rgba(169,177,186,0.3), rgba(0,0,0,0.25) 70%); }
-.hi-art.rare { background: radial-gradient(ellipse at 50% 84%, rgba(91,155,230,0.4), rgba(0,0,0,0.25) 70%); } .hi-art.epic { background: radial-gradient(ellipse at 50% 84%, rgba(176,116,234,0.42), rgba(0,0,0,0.25) 70%); } .hi-art.legendary { background: radial-gradient(ellipse at 50% 84%, rgba(240,191,85,0.45), rgba(0,0,0,0.25) 70%); }
+.hi-art.uncommon { background: radial-gradient(ellipse at 50% 84%, rgba(99,181,107,0.36), rgba(0,0,0,0.25) 70%); } .hi-art.rare { background: radial-gradient(ellipse at 50% 84%, rgba(91,155,230,0.4), rgba(0,0,0,0.25) 70%); } .hi-art.epic { background: radial-gradient(ellipse at 50% 84%, rgba(176,116,234,0.42), rgba(0,0,0,0.25) 70%); } .hi-art.legendary { background: radial-gradient(ellipse at 50% 84%, rgba(240,191,85,0.45), rgba(0,0,0,0.25) 70%); }
 @media (max-width: 420px) { .hi-art { width: 118px; } .hi-art canvas { width: 118px !important; height: 150px !important; } }
 .gear-line { display: flex; align-items: center; gap: 10px; padding: 6px; border-radius: 8px; cursor: pointer; border: 1px solid rgba(255,255,255,0.07); background: rgba(0,0,0,0.25); margin-top: 5px; } .gear-line:active { filter: brightness(1.2); }
 .gl-card { width: 52px; flex: 0 0 auto; } .gear-line .nm { font-size: 14px; }
@@ -203,7 +204,7 @@ select.pick { width: 100%; min-width: 0; padding: 7px 8px; border-radius: 7px; b
 .rate-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
 .rate-box { min-width: 0; text-align: center; padding: 6px 3px; border-radius: 7px; background: rgba(8,10,14,0.5); border: 1px solid rgba(255,255,255,0.08); }
 .rate-letter { font-family: var(--head); font-size: 26px; line-height: 1.1; font-weight: 700; }
-.rate-S { color: var(--gold2); } .rate-A { color: #a6d38c; } .rate-B { color: var(--bone); } .rate-C { color: var(--faint); }
+.rate-S { color: var(--gold2); } .rate-A { color: #a6d38c; } .rate-B { color: var(--bone); } .rate-C { color: var(--faint); } .rate-D { color: #c98a78; }
 .guide-pt { padding: 7px 0; font-size: 14.5px; } .guide-pt + .guide-pt { border-top: 1px solid rgba(255,255,255,0.06); } .guide-pt b { color: var(--gold2); }
 .rt-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-top: 1px solid rgba(255,255,255,0.06); cursor: pointer; }
 .rt-row.rt-head { cursor: default; border-top: 0; align-items: flex-end; } .rt-row.not { opacity: 0.6; }
@@ -225,6 +226,7 @@ select.pick { width: 100%; min-width: 0; padding: 7px 8px; border-radius: 7px; b
 .unlock-in { max-width: 540px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .unlock-kind { font-family: var(--head); font-weight: 900; letter-spacing: 0.2em; text-transform: uppercase; color: var(--gold2); font-size: clamp(30px, 9vw, 60px); text-shadow: 0 3px 12px #000; }
 .unlock-ic { width: 124px; height: 124px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle at 40% 28%, #5a4a22, #0b0f15 78%); border: 4px solid var(--gold2); box-shadow: 0 0 46px rgba(244,214,132,0.55); }
+.unlock-ic.hero { overflow: hidden; } .unlock-ic.hero img.face { width: 100%; height: 100%; border: 0; border-radius: 0; box-shadow: none; }
 .unlock-name { font-family: var(--head); font-weight: 700; font-size: clamp(22px, 6vw, 38px); color: #fff; text-shadow: 0 2px 8px #000; }
 .unlock-text { font-size: clamp(15px, 4vw, 19px); line-height: 1.4; color: var(--bone); margin: 0 0 6px; }
 @keyframes unlockin { from { opacity: 0; transform: scale(1.08); } to { opacity: 1; transform: none; } }

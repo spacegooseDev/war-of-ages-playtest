@@ -134,15 +134,16 @@
   };
 
   /* ---------- where each hero does well: letters measured by tools/rate.js ---------- */
-  var ORDER = { S: 3, A: 2, B: 1, C: 0 }, WORD = { S: 'Among the best', A: 'Strong', B: 'Solid', C: 'Outshone here' };
+  var ORDER = { S: 4, A: 3, B: 2, C: 1, D: 0 }, WORD = { S: 'Among the best', A: 'Strong', B: 'Solid', C: 'Outshone here', D: 'Weak here' };
   function rating(id) { var R = D.ratings; return R && R.heroes && R.heroes[id] ? R.heroes[id] : null; }
   function areas() { return Object.keys(D.ratings.areas); }
   L.bestLine = function (id) {
     var r = rating(id); if (!r) return '';
     var ks = areas(), topL = ks.map(function (k) { return ORDER[r[k][0]]; }).reduce(function (a, b) { return Math.max(a, b); }, 0);
     var best = ks.filter(function (k) { return ORDER[r[k][0]] === topL; });
-    if (best.length === ks.length) return topL === 3 ? 'Among the best everywhere.' : topL === 2 ? 'Strong everywhere.' : topL === 1 ? 'Solid everywhere, with no weak spot.' : 'Outshone by other heroes in every area for now.';
-    return 'Does best in ' + best.map(function (k) { return D.ratings.areas[k]; }).join(' and ') + '.';
+    if (best.length === ks.length) return topL === 4 ? 'Among the best everywhere.' : topL === 3 ? 'Strong everywhere.' : topL === 2 ? 'Solid everywhere, with no weak spot.' : topL === 1 ? 'Outshone by other heroes in every area for now.' : 'Weak in every area for now.';
+    var weak = ks.filter(function (k) { return r[k][0] === 'D'; });
+    return 'Does best in ' + best.map(function (k) { return D.ratings.areas[k]; }).join(' and ') + '.' + (weak.length ? ' Weak in ' + weak.map(function (k) { return D.ratings.areas[k]; }).join(' and ') + '.' : '');
   };
   function letters(id) {
     var r = rating(id);
@@ -178,6 +179,7 @@
       point('6. Speed is turns.', 'A faster hero acts more often, and some skills push the whole team forward.', listOf('Speed the team up', 'speed')),
       point('7. Finish what you start.', ap.name + ': ' + ap.desc + ' So it pays to finish a hurt enemy before starting on a fresh one.'),
       point('8. Levels and gear first.', 'No shape saves a team far below the enemies. The team screen shows the enemies\' level beside your own.'),
+      point('9. Three classes.', 'Every hero is ' + D.classOrder.map(function (c) { return D.classes[c].name; }).join(', ').replace(/, ([^,]*)$/, ' or $1') + ', by the weapon they carry. In the Campaign a class changes nothing. In Horde Defense, Melee heroes fight at the wall; Ranged heroes, Mages and Support heroes can also take a tower.'),
       h('p.small.dim', { style: 'margin:10px 0 0', text: 'These are starting points, not rules. See the Ratings tab for who does well where, then try your own ideas: an odd team that suits you can win too.' }));
   }
   function wants(role) { var w = S.gearWants[role]; return Object.keys(w).sort(function (a, b) { return w[b] - w[a]; }); }
@@ -203,18 +205,19 @@
     box.appendChild(h('p.small.dim', { style: 'margin:10px 0 0', text: 'Starting points, not rules. A build that leans one way, such as a fragile Attack hero in all Speed, can work when the team covers for it.' }));
     return box;
   }
+  function ord(id, k) { var r = rating(id); return r && r[k] ? ORDER[r[k][0]] : -1; }   /* a hero not rated yet sorts last */
   function ratingsTable(back) {
     if (!D.ratings) return h('div.panel', null, h('p.dim', { style: 'margin:0', text: 'No ratings in this build.' }));
     var ks = areas(), ids = D.heroOrder.slice().sort(function (a, b) {
-      return (D.rarity[D.heroes[b].rarity].order - D.rarity[D.heroes[a].rarity].order) || (ks.reduce(function (t, k) { return t + ORDER[rating(b)[k][0]] - ORDER[rating(a)[k][0]]; }, 0)) || (nm(a) < nm(b) ? -1 : 1); });
+      return (D.rarity[D.heroes[b].rarity].order - D.rarity[D.heroes[a].rarity].order) || (ks.reduce(function (t, k) { return t + ord(b, k) - ord(a, k); }, 0)) || (nm(a) < nm(b) ? -1 : 1); });
     var box = h('div.panel', null,
-      h('p.small.dim', { style: 'margin:0 0 6px', text: 'S is among the best, then A, B and C. Each hero fought beside many different teams in test fights, with no gear and at one level, played by Auto. Heroes close in strength can sit a letter apart by luck, and a letter says nothing about a team built around a hero.' }),
+      h('p.small.dim', { style: 'margin:0 0 6px', text: 'S is among the best, then A, B, C and D. Each hero fought beside many different teams in test fights, with no gear and at one level, played by Auto. Heroes close in strength can sit a letter apart by luck, and a letter says nothing about a team built around a hero.' }),
       h('div.rt-row.rt-head', null, h('span.grow'), ks.map(function (k) { return h('span.rt-l.tiny.dim', { text: D.ratings.areas[k] }); })));
     ids.forEach(function (id) {
       var d = D.heroes[id], r = rating(id), own = S.owned(id);
       box.appendChild(h('div.rt-row' + (own ? '' : '.not'), { onclick: function () { UI.sfx('ui_tap'); if (own) UI.go('hero', { id: id, back: { name: 'guides', params: { tab: 'ratings', back: back }, label: 'Guides' } }); else UI.heroInfo(id); } },
         UI.face(id, 30), h('span.grow.rt-name', null, h('span.rt-nm.' + d.rarity + '-text', { text: d.name }), h('span.tiny.dim', { text: UI.roleName(d.role) + (own ? '' : ' · not yours yet') })),
-        ks.map(function (k) { return h('span.rt-l.rate-letter.rate-' + r[k][0], { text: r[k][0] }); })));
+        ks.map(function (k) { var l = r && r[k] ? r[k][0] : ''; return h('span.rt-l.rate-letter' + (l ? '.rate-' + l : ''), { text: l || '-' }); })));
     });
     return box;
   }

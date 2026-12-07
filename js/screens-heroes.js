@@ -36,25 +36,38 @@
   /* A pop-up that describes any hero (used for heroes you do not have yet). */
   UI.heroInfo = function (id) {
     var d = D.heroes[id], own = S.owned(id), lvl = own ? S.level(id) : Math.max(1, Math.floor(S.bestLevel() / 2)), st = own ? S.stats(id) : C.heroStats(id, lvl, []);
-    var acts = [];
+    var acts = [], jn = D.joinOf(id);
     if (own) acts.push(UI.btn('Open hero', 'gold', function () { m.close(); UI.go('hero', { id: id }); }));
+    else if (jn) acts.push(UI.btn('To the Campaign', 'gold', function () { m.close(); UI.go('campaign', S.unlocked(jn.ch, 1, false) ? { ch: jn.ch } : {}); }, { icon: 'flag' }));
     else acts.push(UI.btn('Summon', 'gold', function () { m.close(); UI.go('summon'); }, { icon: 'summon' }));
     var m = UI.modal({ wide: true, cls: 'heroinfo', body: [
       h('div.hi-top', null, h('div.hi-art.' + d.rarity, null, UI.figure(id, 150, 190)),
         h('div.grow', null, h('h2', { style: 'text-align:left', text: d.name }),
-          h('div.row.wrap', { style: 'gap:4px;margin:4px 0 8px' }, UI.rarityTag(d.rarity), UI.tag(d.title), UI.tag(UI.roleName(d.role)), UI.tag('Lv ' + lvl)),
+          h('div.row.wrap', { style: 'gap:4px;margin:4px 0 8px' }, UI.rarityTag(d.rarity), UI.tag(d.title), UI.tag(UI.roleName(d.role)), UI.classTag(id), UI.tag('Lv ' + lvl)),
           statRows(st))),
       h('p.small.dim', { style: 'margin:8px 0', text: d.lore }),
-      own ? null : h('p.tiny.gold', { style: 'margin:0 0 8px', text: 'Not yet with you. ' + D.rarity[d.rarity].name + ' heroes come from summoning.' }),
+      own ? null : h('p.tiny.gold', { style: 'margin:0 0 8px', text: 'Not yet with you. ' + (jn ? d.name + ' joins you when you first win Campaign stage ' + jn.ch + '-' + jn.st + '.' : D.rarity[d.rarity].name + ' heroes come from summoning.') }),
       d.skills.map(function (sk, k) { return skillRow(sk, false, wallOf(id, k)); }), skillRow(d.passive, true), ageRow(d) ], actions: acts });
     return m;
   };
 
   /* ================= Heroes ================= */
+  var hview = { cls: 'all' };   /* the class shown on the Heroes screen */
+  UI.heroesAll = function () { hview.cls = 'all'; };   /* called when a new hero arrives, so a class tab left on does not hide them */
   UI.screen('heroes', { render: function (p) {
-    var owned = S.ownedIds().sort(function (a, b) { return S.power(b) - S.power(a); }), rest = D.heroOrder.filter(function (id) { return !S.owned(id); });
-    p.appendChild(UI.titleBar('Heroes  ' + owned.length + ' / ' + D.heroOrder.length, h('span.chip', null, UI.icon('sword_crossed', 18), 'Team ' + W.fmt(S.teamPower()))));
+    function fits(id) { return hview.cls === 'all' || D.classOf(id) === hview.cls; }
+    var mine = S.ownedIds(), owned = mine.filter(fits).sort(function (a, b) { return S.power(b) - S.power(a); }), rest = D.heroOrder.filter(function (id) { return !S.owned(id) && fits(id); });
+    p.appendChild(UI.titleBar('Heroes  ' + mine.length + ' / ' + D.heroOrder.length, h('span.chip', null, UI.icon('sword_crossed', 18), 'Team ' + W.fmt(S.teamPower()))));
     p.appendChild(h('div', { style: 'margin:-4px 0 8px' }, UI.btn('Guides and ratings', 'dark sm', function () { UI.go('guides', { tab: 'team' }); }, { icon: 'scroll' })));
+    var tabs = h('div.tabs');
+    [['all', 'All']].concat(D.classOrder.map(function (c) { return [c, D.classes[c].name]; })).forEach(function (f) {
+      tabs.appendChild(h('button.tab' + (hview.cls === f[0] ? '.on' : ''), { type: 'button', onclick: function () { UI.sfx('tab'); hview.cls = f[0]; UI.refresh(); } }, f[1]));
+    });
+    p.appendChild(tabs);
+    if (hview.cls !== 'all') {
+      p.appendChild(h('div.tiny.dim', { style: 'margin:-4px 0 8px', text: D.classes[hview.cls].name + ' heroes. ' + D.classes[hview.cls].text }));
+      if (!owned.length) p.appendChild(h('p.small.dim', { style: 'margin:0 0 10px', text: 'None of your heroes are ' + D.classes[hview.cls].name + ' yet.' }));
+    }
     var grid = h('div.grid.heroes');
     owned.forEach(function (id) {
       var c = UI.heroCard(id, { level: S.level(id), rank: S.rank(id), sub: W.fmt(S.power(id)) + ' power', onclick: function () { UI.go('hero', { id: id }); } });
@@ -69,7 +82,8 @@
       p.appendChild(UI.titleBar('Not yet with you'));
       var g2 = h('div.grid.heroes');
       rest.forEach(function (id) {
-        g2.appendChild(UI.heroCard(id, { locked: true, sub: D.rarity[D.heroes[id].rarity].name + ' · summon', onclick: function () { UI.heroInfo(id); } }));
+        var jn = D.joinOf(id);
+        g2.appendChild(UI.heroCard(id, { locked: true, sub: D.rarity[D.heroes[id].rarity].name + (jn ? ' · stage ' + jn.ch + '-' + jn.st : ' · summon'), onclick: function () { UI.heroInfo(id); } }));
       });
       p.appendChild(g2);
     }
@@ -100,7 +114,7 @@
     for (var i = 1; i <= c.rankMax; i++) pips.appendChild(h('i' + (i <= rank ? '.on' : '')));
     return h('div.rank-box', null,
       h('div.row.between', null, h('b', { text: 'Rank ' + rank + ' of ' + c.rankMax }), pips),
-      h('div.tiny.dim', { style: 'margin:3px 0 7px', text: 'Each rank adds ' + Math.round(c.rankBonus * 100) + '% Health, Attack and Defense. ' + (sp ? 'You hold ' + sp + (sp === 1 ? ' spare copy' : ' spare copies') + ' of ' + d.name + '.' : 'A duplicate from summoning ranks ' + d.name + ' up.') }),
+      h('div.tiny.dim', { style: 'margin:3px 0 7px', text: 'Each rank adds ' + Math.round(c.rankBonus * 100) + '% Health, Attack and Defense. ' + (sp ? 'You hold ' + sp + (sp === 1 ? ' spare copy' : ' spare copies') + ' of ' + d.name + '.' : D.summonRarities.indexOf(d.rarity) < 0 ? d.name + ' joined in the Campaign and does not come from summoning, so there are no spare copies and no rank ups in this build.' : 'A duplicate from summoning ranks ' + d.name + ' up.') }),
       sp ? h('div.row.wrap', null,
         UI.btn('Rank up', ri.ok ? 'gold sm' : 'dark sm', function () { if (S.rankUp(id)) { UI.sfx('level_up'); UI.toast(d.name + ' is now rank ' + S.rank(id) + '.'); UI.refresh(); } }, { icon: 'upgrade', off: !ri.ok, why: ri.why }),
         UI.btn('Break down: +' + c.remnants[d.rarity] + ' Remnants', 'dark sm', function () { var n = S.breakDown(id); if (n) { UI.sfx('sell'); UI.toast('+' + n + ' Remnants.'); UI.refresh(); } }, { icon: 'remnant' })) : null);
@@ -116,7 +130,7 @@
     p.appendChild(h('div.row.pre-head', null,
       back ? UI.btn(back.label || 'Back', 'dark sm', function () { UI.go(back.name, back.params); }, { icon: 'back', sound: 'ui_back' })
         : UI.btn('', 'dark iconbtn', function () { UI.go('heroes'); }, { icon: 'back', sound: 'ui_back' }),
-      h('div.grow', null, h('h2', { text: d.name }), h('div.row.wrap', { style: 'gap:4px;margin-top:2px' }, UI.rarityTag(d.rarity), UI.tag(d.title), UI.tag(UI.roleName(d.role)))),
+      h('div.grow', null, h('h2', { text: d.name }), h('div.row.wrap', { style: 'gap:4px;margin-top:2px' }, UI.rarityTag(d.rarity), UI.tag(d.title), UI.tag(UI.roleName(d.role)), UI.classTag(d.id))),
       owned.length > 1 ? UI.btn('', 'dark iconbtn', step(1), { icon: 'play' }) : null));
     var cols = h('div.grid.two');
     var left = h('div.panel.hero-stage.' + d.rarity, null,

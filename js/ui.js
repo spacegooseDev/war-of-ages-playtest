@@ -114,6 +114,9 @@
   UI.tag = function (text, cls) { return h('span.tag' + (cls ? '.' + cls : ''), { text: text }); };
   UI.rarityTag = function (r) { return UI.tag(D.rarity[r].name, r); };
   UI.roleName = function (role) { return role === 'attack' ? 'Attack' : role === 'defense' ? 'Defense' : 'Support'; };
+  /* the class with the weapon inside, such as "Melee · Spear" */
+  UI.className = function (id) { return D.classes[D.classOf(id)].name + ' · ' + D.horde.weapons[D.weaponOf(id)].name; };
+  UI.classTag = function (id) { return h('span.tag.cls', { text: UI.className(id), title: D.classes[D.classOf(id)].text }); };
   UI.roleIcon = function (role) { return role === 'attack' ? 'atk' : role === 'defense' ? 'def' : 'heal'; };
   UI.statText = function (stat, v) { return (D.statIsPct[stat] ? '+' + v + '%' : '+' + W.fmt(v)) + ' ' + D.statNames[stat]; };
   UI.titleBar = function (text, right) { return h('div.title-bar', null, h('h2', { text: text }), right || null); };
