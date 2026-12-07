@@ -410,7 +410,8 @@
     var s = S.d.settings;
     p.appendChild(UI.titleBar('Settings'));
     p.appendChild(h('div.tiny.dim', { style: 'margin:-6px 0 8px', text: 'Tap the cog again to close Settings.' }));
-    p.appendChild(h('div.panel', null, UI.soundPanel()));
+    p.appendChild(h('div.panel', null, UI.soundPanel(),
+      h('p.tiny.dim', { style: 'margin:8px 0 0', text: 'Recorded sounds: sword, hit, coin and gear sounds by Kenney, StarNinjas and rubberduck, from OpenGameArt.org, all free to use (CC0). Switch them off to hear the older made sounds.' })));
     p.appendChild(UI.titleBar('Testing tools'));
     p.appendChild(h('div.panel', null,
       h('p.small.dim', { text: 'For play-testers: give yourself materials and heroes, open every stage, and change the summoning numbers.' }),

@@ -676,6 +676,10 @@
 
   /* ---------- Patch notes: what changed in each build, newest first. Shown from the camp and from Settings. ---------- */
   D.patchNotes = [
+    { v: '0.12.0', date: '7 Dec 2026', title: 'Recorded sounds', items: [
+      'Sword swings, blade hits, blocks, arrow hits, heavy hits, coins and equipping gear now play short recordings in place of the sounds the game made itself. Most have a few takes, so the same one never plays twice running.',
+      'A new switch, Recorded sounds, sits with the sound settings on the Settings page and on both pause screens. Off brings back the older sounds.',
+      'The recordings are free to use (CC0), by Kenney, StarNinjas and rubberduck, from OpenGameArt.org. They load after the first tap; until then the older sounds play.'] },
     { v: '0.11.0', date: '7 Dec 2026', title: 'Learn a second skill', items: [
       'Horde Defense: when an elite or a boss falls you now pick one card. A card either teaches a hero one of their other two skills, or changes a skill a hero already holds. Either way it lasts for the rest of that fight.',
       'A learned skill is a second, round button beside the hero\'s picture. It is ready at once, fills on its own wait, and can be set off as many times in a stage as an ultimate: 2 times, or 3 and 4 with the Rune stone. A hero holds two skills at most.',

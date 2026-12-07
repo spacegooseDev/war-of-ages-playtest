@@ -36,9 +36,9 @@
   UI.sfx = function (name, opts) { try { if (W.Sfx) W.Sfx.play(name, opts); } catch (e) {} };
   UI.music = function (mode) { try { if (W.Sfx) W.Sfx.music(mode); } catch (e) {} };
   UI.applySound = function () {
-    try { if (!W.Sfx) return; var s = S.d.settings; W.Sfx.setVolume(s.sfx, s.music); W.Sfx.setMuted(!!s.muted); } catch (e) {}
+    try { if (!W.Sfx) return; var s = S.d.settings; W.Sfx.setVolume(s.sfx, s.music); W.Sfx.setMuted(!!s.muted); if (W.Sfx.setRecorded) W.Sfx.setRecorded(s.rec !== false); } catch (e) {}
   };
-  /* the sound settings: two sliders and an on-off button. The Settings page and both pause screens show the same three. */
+  /* the sound settings: two sliders and two on-off buttons. The Settings page and both pause screens show the same four. */
   UI.soundPanel = function () {
     var s = S.d.settings, all = h('div.set-row', null, h('span', { text: 'All sound' }));
     function slider(label, key) {
@@ -53,7 +53,15 @@
       all.appendChild(UI.btn(s.muted ? 'Off' : 'On', s.muted ? 'dark sm' : 'gold sm', function () { s.muted = !s.muted; S.save(); UI.applySound(); paint(); }, { icon: s.muted ? 'sound_off' : 'sound_on' }));
     }
     paint();
-    return h('div.sound-set', null, slider('Sound effects', 'sfx'), slider('Music', 'music'), all);
+    /* recorded hits, swings and coins, or the made sounds only */
+    var rec = h('div.set-row', { title: 'Sword, hit, coin and gear sounds from recordings. Off plays the made sounds only.' }, h('span', { text: 'Recorded sounds' }));
+    function paintRec() {
+      var on = s.rec !== false;
+      if (rec.childNodes.length > 1) rec.removeChild(rec.lastChild);
+      rec.appendChild(UI.btn(on ? 'On' : 'Off', on ? 'gold sm' : 'dark sm', function () { s.rec = s.rec === false; S.save(); UI.applySound(); paintRec(); UI.sfx('equip'); }));
+    }
+    paintRec();
+    return h('div.sound-set', null, slider('Sound effects', 'sfx'), slider('Music', 'music'), rec, all);
   };
 
   /* ---------- Pictures ---------- */

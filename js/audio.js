@@ -1,6 +1,7 @@
 /* War of Ages - audio.js
-   All game sound, synthesized with the Web Audio API (no audio files).
-   API: WOA.Sfx.unlock / play / names / music / setVolume / setMuted / isMuted
+   Game sound, synthesized with the Web Audio API. A few sounds also have short free recordings in sfx/ (hits, swings,
+   coins): once loaded, a recording takes the place of the made sound of the same name. Credits: the Settings page.
+   API: WOA.Sfx.unlock / play / names / music / setVolume / setMuted / isMuted / setRecorded / isRecorded
    Every sound is a function (ctx, destination, time, opts) that works on any
    BaseAudioContext, so the same code renders offline for the numeric check. */
 window.WOA = window.WOA || {};
@@ -759,6 +760,47 @@ window.WOA = window.WOA || {};
     if (player) { player.stop(t); oldPlayers.push(player); player = null; }
     if (mode !== 'none') { player = new Player(ctx, ch, mode, t, 1000 + (seedN++) * 7919); player.pump(t + 0.5); }
   }
+  /* ---------- recorded sounds ----------
+     Until its files have loaded, and whenever recorded sounds are switched off, the made sound plays. g is a recording's
+     level beside the made sound, set from measured peak and energy. Sounds that play very often or work well as made
+     (the tab tick, taps) keep the made sound. */
+  var REC = {
+    swing: { f: ['swing1', 'swing2', 'swing4'], g: 0.5 },
+    hit_blade: { f: ['slice1', 'slice2'], g: 0.85 },
+    block: { f: ['block1', 'block2', 'block3', 'block4', 'clash1', 'clash2'], g: 0.85 },
+    hit_arrow: { f: ['arrow1', 'arrow2', 'arrow3'], g: 0.8 },
+    hit_blunt: { f: ['blunt1', 'blunt2', 'blunt3', 'blunt4'], g: 1 },
+    coin: { f: ['coin1'], g: 0.9 },
+    sell: { f: ['coin2'], g: 1 },
+    equip: { f: ['equip1', 'equip2', 'equip3'], g: 0.85 }
+  };
+  var recOn = true, recAsked = false, recBuf = {}, recLast = {};
+  function loadRec() {
+    if (recAsked || !ctx || !window.fetch) return;
+    recAsked = true;
+    Object.keys(REC).forEach(function (name) {
+      REC[name].f.forEach(function (file) {
+        /* SFX_BASE: a page that sits in another folder (the sound test page) says where the game's folder is */
+        fetch((WOA.SFX_BASE || '') + 'sfx/' + file + '.mp3?v=' + (WOA.VERSION || '')).then(function (r) { if (!r.ok) throw new Error('status ' + r.status); return r.arrayBuffer(); })
+          .then(function (ab) {
+            var pr = ctx.decodeAudioData(ab, function (b) { (recBuf[name] = recBuf[name] || []).push(b); }, function () { warn('rec:' + file, 'could not decode sfx/' + file); });
+            if (pr && pr.catch) pr.catch(function () {});      /* newer browsers also hand back a promise; the two callbacks have already dealt with it */
+          })
+          .catch(function (e) { warn('rec:' + file, 'could not load sfx/' + file + ': ' + e); });
+      });
+    });
+  }
+  function playRec(name, v, p, t) {
+    var list = recBuf[name], k = Math.floor(Math.random() * list.length), src, g, wet;
+    if (list.length > 1 && k === recLast[name]) k = (k + 1) % list.length;      /* never the same recording twice running */
+    recLast[name] = k;
+    src = ctx.createBufferSource(); src.buffer = list[k]; src.playbackRate.value = p;
+    g = G(ctx, v * REC[name].g); wet = G(ctx, v * REC[name].g * 0.18);
+    src.connect(g); g.connect(ch.sfx); src.connect(wet); wet.connect(ch.sfxRev);
+    src.onended = function () { try { src.disconnect(); g.disconnect(); wet.disconnect(); } catch (e) {} };
+    src.start(t);
+  }
+  function setRecorded(on) { recOn = !!on; if (recOn && ctx) loadRec(); }
   function unlock() {
     try {
       if (!AC) { warn('noac', 'Web Audio is not available'); return; }
@@ -769,6 +811,7 @@ window.WOA = window.WOA || {};
         timer = setInterval(tick, 100);
         if (wantMode !== 'none') startMode(wantMode);
         if (muted) suspendSoon();
+        if (recOn) loadRec();
       }
       if (ctx.state !== 'running' && !muted && !hidden) resume();
     } catch (e) { warn('unlock', 'unlock failed: ' + e); }
@@ -780,6 +823,7 @@ window.WOA = window.WOA || {};
       opts = opts || {};
       var v = opts.volume == null ? 1 : Math.max(0, Math.min(1, +opts.volume || 0)); if (!v) return;
       var p = opts.pitch == null ? 1 : Math.max(0.25, Math.min(4, +opts.pitch || 1));
+      if (recOn && recBuf[name] && recBuf[name].length) { playRec(name, v, p, ctx.currentTime + 0.01); return; }
       var t = ctx.currentTime + 0.01, dry = G(ctx, v * (LEVEL[name] || 1)), wet = G(ctx, v * (LEVEL[name] || 1));
       dry.connect(ch.sfx); wet.connect(ch.sfxRev);
       var dur = SND[name](ctx, dry, t, { p: p, r: rng(seedN++ * 2654435761), rev: wet }) || 2;
@@ -839,6 +883,10 @@ window.WOA = window.WOA || {};
     setVolume: setVolume,
     setMuted: setMuted,
     isMuted: function () { return muted; },
+    setRecorded: setRecorded,
+    isRecorded: function () { return recOn; },
+    _recLoaded: function () { var n = 0, k; for (k in recBuf) n += recBuf[k].length; return n; },
+    _recFiles: function () { var n = 0, k; for (k in REC) n += REC[k].f.length; return n; },
     // for dev/audio-test.html only
     _musicNames: function () { return Object.keys(MUS); },
     _renderOffline: renderOffline,
