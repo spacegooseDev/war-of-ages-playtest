@@ -1,8 +1,12 @@
 /* War of Ages web tester: the rules of Horde Defense. No drawing, so it also runs in Node for the balance checks.
    A fight: heroes behind a gate, a horde walking down one road. Spots on the road are (d, s): d is how far up the
    road (0 the wall, 1 the far end), s is across it (-1 to 1). The fight moves in small steps of time.
-   The wall has five places. A hero guards the stretch of road in front of their place and cannot strike outside it.
-   The player sets the places before the fight and moves heroes during it; a hero never changes place on their own. */
+   The wall has five places and there are three towers behind it. A hero on the wall guards the stretch of road in
+   front of their place; a hero on a tower aims down every lane, but not right under the wall. The player sets the
+   places before the fight and moves heroes during it; a hero never changes place on their own.
+   A stage comes in three assaults. An elite closes each of the first two and a boss the last. When one of them falls
+   with more still to come, the fight stops and a few champions are offered a new skill for the rest of that fight.
+   Every champion has an ultimate of their own, set off by the player when it is charged. */
 (function () {
   var root = typeof window !== 'undefined' ? window : globalThis;
   var W = root.WOA, D = W.D, HD = D.horde;
@@ -10,50 +14,84 @@
   var SS = 0.15;      /* one unit across the road, measured in road lengths, for circles */
   var GAP = 0.034;    /* the room one enemy takes in the press at the wall */
   var WALL = 0.022;   /* where the front rank stands */
+  var NW = HD.places.length, NP = NW + HD.towers.length;   /* places on the wall (0 to 4), and places in all (the towers are 5, 6 and 7) */
 
   H.ref = function (lvl) { return 100 * D.growth(lvl); };
   H.laneS = function (lane) { return HD.places[lane]; };
+  H.placeCount = function () { return NP; };
+  H.isTower = function (p) { return p >= NW; };
+  H.placeS = function (p) { return p >= NW ? HD.towers[p - NW] : HD.places[p]; };
+  /* the middle tower is always open; the Towers building (lvl) opens the other two */
+  H.towerOpen = function (p, lvl) { return p >= NW && p < NP && (lvl > 0 || p - NW === HD.towerFree); };
+  H.melee = function (weapon) { return weapon === 'blade' || weapon === 'spear'; };
+  /* Blades and spears fight at the wall. Only a Support hero may take one up a tower, to help from there without striking. */
+  H.canStand = function (weapon, role, p) { return p < NW || !H.melee(weapon) || role === 'support'; };
+  H.ultOf = function (id) { return HD.ults[id] || HD.roles[D.heroes[id].role].special; };
+  H.styleOf = function (id) { return (HD.heroWeapon[id] || 'blade') === 'blade' ? (HD.heroStyle[id] || '') : ''; };
+  H.helpOf = function (id) { return D.heroes[id].role === 'support' ? (HD.heroHelp[id] || 'mend') : ''; };
+  /* does a skill suit a hero? x: { weapon, role, style, help, fights } */
+  H.skillFits = function (key, x) {
+    if (HD.skills[key].fight && x.fights === false) return false;
+    if (key === 'reach') return x.weapon !== 'bow';
+    if (key === 'more') return x.style !== 'duel';
+    if (key === 'brace') return x.role === 'defense';
+    if (key === 'salve') return x.help === 'mend';
+    return true;
+  };
+  H.skillText = function (key, weapon) { var t = HD.skills[key].text; return typeof t === 'string' ? t : (t[weapon] || ''); };
   /* A hero's weapon level in this mode: 1 plus their rank (the copies merged into them). */
   H.weaponLevel = function (rank) { return Math.min(HD.maxHeroLvl, 1 + (rank || 0)); };
-  /* One hero for a fight, from their numbers in the main game. place is their place on the wall (0 to 4). */
+  /* One hero for a fight, from their numbers in the main game. place is their place: 0 to 4 on the wall, 5 to 7 a tower. */
   H.heroSpec = function (id, stats, lvl, rank, place) {
     var d = D.heroes[id];
     return { id: id, name: d.name, role: d.role, weapon: HD.heroWeapon[id] || 'blade', atk: stats.atk, hp: stats.hp, def: stats.def, crit: stats.crit || 0, lvl: lvl || 1,
-      wlvl: H.weaponLevel(rank), place: place, aura: d.passive && d.passive.id === 'aura' ? (d.passive.atk || 0) : 0 };
+      wlvl: H.weaponLevel(rank), place: place, aura: d.passive && d.passive.id === 'aura' ? (d.passive.atk || 0) : 0, style: H.styleOf(id), help: H.helpOf(id) };
   };
   /* Where n heroes stand when nobody has placed them: spread along the wall. */
   H.spread = function (n) { return HD.spread[Math.max(0, Math.min(5, n))].slice(); };
-  /* The lanes a hero with this weapon guards from a place: used by the screens to show what a wall covers. */
-  H.lanesFrom = function (weapon, place) {
-    var out = [], home = HD.places[place], wide = HD.weapons[weapon].wide;
-    for (var l = 0; l < HD.lanes; l++) if (Math.abs(H.laneS(l) - home) <= wide - HD.jitter) out.push(l);
+  /* The lanes a hero guards from a place: used by the screens to show what a wall covers. From a tower a shot or thrown
+     weapon covers every lane, and a blade or a spear none. */
+  H.lanesFrom = function (weapon, place, style) {
+    var out = [], l;
+    if (place >= NW) { if (!H.melee(weapon)) for (l = 0; l < HD.lanes; l++) out.push(l); return out; }
+    var home = HD.places[place], wide = weapon === 'blade' && style === 'cleave' ? HD.styles.cleave.wide : HD.weapons[weapon].wide;
+    for (l = 0; l < HD.lanes; l++) if (Math.abs(H.laneS(l) - home) <= wide - HD.jitter) out.push(l);
     return out;
   };
   function ev(h, t, o) { if (h.quiet) return; o = o || {}; o.t = t; h.events.push(o); }
   function dist(d1, s1, d2, s2) { var a = d1 - d2, b = (s1 - s2) * SS; return Math.sqrt(a * a + b * b); }
   function alive(f) { return !f.dead; }
 
-  /* o: { stage, heroes: [heroSpec], defs: { key: level }, gate: level, seed, auto, quiet }
-     auto: null (the player does everything), 'near' (the Auto button: fires specials and moves heroes to what is already close),
-     'smart' (also reads the warnings and moves early; the balance checks' stand-in for a careful player), 'still' (specials, never moves). */
+  /* o: { stage, heroes: [heroSpec], defs: { key: level }, gate: level, towers: level, hall: level, horn: level, seed, auto, pick, quiet }
+     auto: null (the player does everything), 'near' (the Auto button: fires ultimates and moves heroes to what is already close),
+     'smart' (also reads the warnings and moves early; the balance checks' stand-in for a careful player), 'still' (ultimates, never moves).
+     pick: 'ask' stops the fight when a skill is offered and waits for choose(); otherwise the rules pick one at once. */
   H.create = function (o) {
-    var st = o.stage, rnd = W.rng(o.seed || 1), n = o.heroes.length, aura = 0, lv = 0, i;
+    var st = o.stage, rnd = W.rng(o.seed || 1), n = o.heroes.length, aura = 0, lv = 0, tw = o.towers == null ? 1 : o.towers;
     var h = { stage: st, t: 0, over: null, events: [], quiet: !!o.quiet, auto: o.auto || null, focus: 0, uid: 0, rnd: rnd,
-      foes: [], shots: [], zones: [], kills: 0, total: st.total, dmg: {}, defs: {}, defList: [], vuln: 0, tick: 0, moves: 0, autoAt: 0, arrAt: 0 };
+      foes: [], shots: [], zones: [], kills: 0, total: st.total, dmg: {}, defs: {}, defList: [], vuln: 0, tick: 0, moves: 0, autoAt: 0, arrAt: 0,
+      towers: tw, hall: o.hall || 0, pick: o.pick === 'ask' ? 'ask' : 'auto', offer: null, offers: 0, picks: [], fallen: 0,
+      team: { haste: 0, hasteT: 0, might: 0, mightT: 0, gate: 0, gateT: 0, slow: 0, slowT: 0 } };
     o.heroes.forEach(function (s) { aura = Math.max(aura, s.aura || 0); lv += s.lvl; });
-    /* the places the player chose; if any is missing or taken twice, the heroes are spread along the wall */
+    /* the places the player chose; if any is missing, taken twice or not allowed, the heroes are spread along the wall */
     var places = o.heroes.map(function (s) { return s.place; });
-    if (!places.every(function (pl, i) { return pl >= 0 && pl < HD.places.length && pl === Math.floor(pl) && places.indexOf(pl) === i; })) places = H.spread(n);
+    if (!places.every(function (pl, i) {
+      return pl >= 0 && pl < NP && pl === Math.floor(pl) && places.indexOf(pl) === i && (pl < NW || (H.towerOpen(pl, tw) && H.canStand(o.heroes[i].weapon, o.heroes[i].role, pl)));
+    })) places = H.spread(n);
+    var start = HD.ultStart[Math.max(0, Math.min(HD.ultStart.length - 1, o.horn || 0))];
     h.heroes = o.heroes.map(function (s, i) {
-      var home = HD.places[places[i]];
+      var home = H.placeS(places[i]), back = places[i] >= NW, melee = H.melee(s.weapon), style = s.weapon === 'blade' ? (s.style || '') : '';
+      var ult = HD.ults[s.id] || HD.roles[s.role].special;
       return { i: i, id: s.id, name: s.name, role: s.role, weapon: s.weapon, wp: HD.weapons[s.weapon], atk: s.atk * (1 + aura), def: s.def, crit: s.crit / 100,
-        lvl: s.wlvl || 1, place: places[i], s: home, home: home, moving: false, rest: 0, movedAt: -9, cd: 0.5 + 0.3 * i, target: 0, busy: 0, atkT: -9, atkDur: 0.7, charge: 0.5, on: 0,
-        spec: HD.roles[s.role].special, melee: s.weapon === 'blade' || s.weapon === 'spear' };
+        lvl: s.wlvl || 1, place: places[i], s: home, home: home, back: back, moving: false, rest: 0, movedAt: -9, cd: 0.5 + 0.3 * i, target: 0, busy: 0, atkT: -9, atkDur: 0.7,
+        charge: start, on: 0, ult: ult, spec: ult, melee: melee, fights: !(back && melee), style: style, help: s.help != null ? s.help : (s.role === 'support' ? 'mend' : ''),
+        wide: style === 'cleave' ? HD.styles.cleave.wide : HD.weapons[s.weapon].wide, lean: style === 'cleave' ? HD.styles.cleave.lean : HD.lean,
+        sk: {}, got: [], hits: 0, haste: 0, might: 0 };
     });
     var hp = 0;
     o.heroes.forEach(function (s) { hp += s.hp * (s.role === 'defense' ? HD.gateShare.defense : HD.gateShare.other); });
     hp = Math.round(hp * (1 + HD.gateStep * (o.gate || 0)));
-    h.gate = { hp: hp, max: hp };
+    h.gate = { hp: hp, max: hp, ward: 0, wardT: 0 };
     h.ref = H.ref(st.lvl); h.power = 1.3 * H.ref(lv / n);
     var first = { volley: 2.5, fire: 4.5, javelin: 3.2, thunder: 5.5, ditch: 0.5, frost: 0 };
     HD.defOrder.forEach(function (k) {
@@ -62,8 +100,8 @@
       h.defs[k] = x; h.defList.push(x);
       if (k === 'frost') h.vuln = x.def.vuln[x.i];
     });
-    /* who comes, when, and down which side of the road */
-    h.waves = st.waves.map(function (w, i) { return { i: i, t: w[0], kind: w[1], n: w[2], over: w[3], side: HD.sides[w[4]] ? w[4] : 'A', warned: false, out: 0, last: -1 }; });
+    /* who comes, when, down which side of the road, and in which assault */
+    h.waves = st.waves.map(function (w, i) { return { i: i, t: w[0], kind: w[1], n: w[2], over: w[3], side: HD.sides[w[4]] ? w[4] : 'A', act: w[5] || 0, elite: w[6] === 'elite', warned: false, out: 0, last: -1 }; });
     h.queue = [];
     h.waves.forEach(function (w) {
       for (var j = 0; j < w.n; j++) h.queue.push({ t: w.t + (w.n > 1 ? w.over * j / (w.n - 1) : 0) + rnd() * 0.4, kind: w.kind, wave: w.i });
@@ -72,10 +110,14 @@
     h.qi = 0;
     h.step = function (dt) { step(h, dt); };
     h.move = function (i, place) { return move(h, i, place); };
+    h.canMove = function (i, place) { return canMove(h, i, place); };
     /* the waves the player has been warned of and that are still setting out; and the next one not yet on the road */
     h.coming = function () { return h.waves.filter(function (w) { return w.warned && h.t < w.t + w.over + 1; }); };
     h.next = function () { for (var k = 0; k < h.waves.length; k++) if (h.waves[k].t > h.t) return h.waves[k]; return null; };
+    /* which assault is under way: 0, 1 or 2 */
+    h.act = function () { var a = 0, k; for (k = 0; k < h.waves.length; k++) if (h.waves[k].t <= h.t && h.waves[k].act > a) a = h.waves[k].act; return a; };
     h.special = function (i) { return special(h, i); };
+    h.choose = function (k) { return choose(h, k); };
     h.setFocus = function (uid) { h.focus = uid || 0; };
     h.result = function () { return result(h); };
     h.gateArmor = function (at) { return gateArmor(h, at); };
@@ -93,23 +135,59 @@
     return a;
   }
   function spawn(h, q) {
-    var K = HD.kinds[q.kind], r = h.rnd, tough = h.stage.tough || 1, w = h.waves[q.wave], lanes = HD.sides[w.side].lanes, lane;
-    if (K.boss) lane = lanes[Math.floor(lanes.length / 2)];
+    var K = HD.kinds[q.kind], r = h.rnd, w = h.waves[q.wave], E = w.elite ? HD.elite : null, tough = (h.stage.tough || 1) * (HD.acts.grow[w.act] || 1), lanes = HD.sides[w.side].lanes, lane;
+    if (K.boss || E) lane = lanes[Math.floor(lanes.length / 2)];
     else { do { lane = lanes[Math.floor(r() * lanes.length)]; } while (lane === w.last && lanes.length > 1); w.last = lane; }
     w.out++;
     var f = { uid: ++h.uid, kind: q.kind, K: K, look: h.stage.types[K.look], lane: lane, s: H.laneS(lane) + (r() - 0.5) * 2 * HD.jitter, d: 1 + r() * 0.03,
-      size: K.size, boss: !!K.boss, hp: K.hp * h.ref * tough, armor: K.armor * h.ref, dmg: K.dmg * h.ref * Math.sqrt(tough), every: K.every, cd: K.every * (0.3 + r() * 0.5), swing: 0, atkT: -9,
-      v: 1 / K.spd, stand: K.stand ? K.stand + (r() - 0.5) * 0.08 : 0, slow: 0, slowT: 0, stun: 0, ward: 0, stopped: false, rank: 9, incoming: 0, claim: 0, walk: r(), dead: false };
+      size: K.size * (E ? E.size : 1), boss: !!K.boss, elite: !!E, big: !!(K.boss || E), hp: K.hp * h.ref * tough * (E ? E.hp : 1), armor: K.armor * h.ref, dmg: K.dmg * h.ref * Math.sqrt(tough) * (E ? E.dmg : 1),
+      every: K.every, cd: K.every * (0.3 + r() * 0.5), swing: 0, atkT: -9,
+      v: (E ? E.speed : 1) / K.spd, stand: K.stand ? K.stand + (r() - 0.5) * 0.08 : 0, slow: 0, slowT: 0, stun: 0, ward: 0, stopped: false, rank: 9, incoming: 0, claim: 0, walk: r(), dead: false };
     f.max = f.hp;
     h.foes.push(f);
-    ev(h, 'spawn', { uid: f.uid, kind: q.kind });
+    ev(h, 'spawn', { uid: f.uid, kind: q.kind, elite: f.elite });
   }
   function die(h, f, src) {
     if (f.dead) return;
     f.dead = true; f.hp = 0; h.kills++;
     if (h.focus === f.uid) h.focus = 0;
     ev(h, 'die', { uid: f.uid, src: src });
+    if (f.big) fallen(h);
   }
+  /* An elite or a boss has fallen: every ultimate is pushed on, and if the fight is far from over a new skill is offered. */
+  function fallen(h) {
+    var i, left = h.queue.length - h.qi;
+    h.fallen++;
+    for (i = 0; i < h.heroes.length; i++) h.heroes[i].charge = Math.min(1, h.heroes[i].charge + HD.elite.charge);
+    for (i = 0; i < h.foes.length; i++) if (!h.foes[i].dead) left++;
+    if (left >= HD.offer.tail) makeOffer(h);
+  }
+  function skillsFor(x) { return HD.skillOrder.filter(function (k) { return !x.sk[k] && H.skillFits(k, x); }); }
+  function makeOffer(h) {
+    var n = Math.min(h.heroes.length, HD.offer.n + (h.hall ? HD.offer.hall : 0)), pool = h.heroes.map(function (x) { return x.i; }), opts = [], i, k, t, keys;
+    for (i = pool.length - 1; i > 0; i--) { k = Math.floor(h.rnd() * (i + 1)); t = pool[i]; pool[i] = pool[k]; pool[k] = t; }
+    for (i = 0; i < pool.length && opts.length < n; i++) {
+      keys = skillsFor(h.heroes[pool[i]]); if (!keys.length) continue;
+      opts.push({ i: pool[i], key: keys[Math.floor(h.rnd() * keys.length)] });
+    }
+    if (!opts.length) return;
+    h.offers++;
+    if (h.pick === 'ask') { h.offer = { n: h.offers, options: opts }; ev(h, 'offer', { n: h.offers }); }
+    else take(h, opts[autoPick(h, opts)]);
+  }
+  /* the side that plays itself: damage skills go to whoever is doing the damage */
+  function autoPick(h, opts) {
+    var tot = 0, best = 0, bv = -1, i, v, sk;
+    for (i = 0; i < h.heroes.length; i++) tot += h.dmg['h' + i] || 0;
+    for (i = 0; i < opts.length; i++) {
+      sk = HD.skills[opts[i].key];
+      v = sk.w * (sk.fight ? 0.6 + 0.4 * (tot > 0 ? (h.dmg['h' + opts[i].i] || 0) / tot * h.heroes.length : 1) : 1);
+      if (v > bv) { bv = v; best = i; }
+    }
+    return best;
+  }
+  function take(h, o) { var x = h.heroes[o.i]; x.sk[o.key] = true; x.got.push(o.key); h.picks.push({ i: o.i, key: o.key, t: h.t }); ev(h, 'chosen', { i: o.i, key: o.key }); }
+  function choose(h, k) { var of = h.offer; if (!of || !of.options[k]) return false; h.offer = null; take(h, of.options[k]); return true; }
   /* raw damage against armour, a seer's ward and the frost rune's chill */
   function hurt(h, f, raw, pierce, src, crit, kind) {
     if (f.dead) return 0;
@@ -131,12 +209,25 @@
   }
 
   /* ---------- heroes ---------- */
-  function reachOf(x) { return x.wp.reach * (x.weapon === 'spear' && x.lvl >= 5 ? 1.5 : 1); }
-  function everyOf(x) { return x.wp.every * (1 - HD.lvlSpeed * (x.lvl - 1)) / (x.on > 0 && x.spec.id === 'fury' ? 2 : 1); }
-  function rawOf(x, crit) { return x.atk * x.wp.dmg * (1 + HD.lvlDmg * (x.lvl - 1)) * (crit ? (x.wp.critMul || 1.5) : 1); }
+  function teamOn(h, k) { return h.t < h.team[k + 'T'] ? h.team[k] : 0; }
+  function reachOf(x) { return Math.min(1, x.wp.reach * (x.weapon === 'spear' && x.lvl >= 5 ? 1.5 : 1) * (x.sk.reach ? 1 + HD.skills.reach.amt : 1)); }
+  function everyOf(h, x) {
+    return x.wp.every * (1 - HD.lvlSpeed * (x.lvl - 1)) / ((x.on > 0 && x.ult.kind === 'fury' ? 2 : 1) * (1 + x.haste + teamOn(h, 'haste')) * (x.sk.quick ? 1 + HD.skills.quick.amt : 1));
+  }
+  /* a blow of the hero's Attack, before the weapon's own share */
+  function blowOf(h, x) { return x.atk * (1 + HD.lvlDmg * (x.lvl - 1)) * (1 + x.might + teamOn(h, 'might')); }
+  function rawOf(h, x, crit) {
+    return blowOf(h, x) * x.wp.dmg * (x.style === 'duel' ? HD.styles.duel.dmg : 1) * (x.sk.heavy ? 1 + HD.skills.heavy.amt : 1) * (crit ? (x.wp.critMul || 1.5) : 1);
+  }
+  function pierceOf(x) {
+    var p = x.wp.pierce;
+    if (x.style === 'duel') p = Math.max(p, HD.styles.duel.pierce[x.lvl >= 5 ? 2 : x.lvl >= 3 ? 1 : 0]);
+    if (x.sk.breaker) p = 1 - (1 - p) * (1 - HD.skills.breaker.amt);
+    return p;
+  }
   function score(h, x, f) {
     var sc;
-    if (x.melee) sc = Math.abs(f.s - x.s) + 0.55 * f.claim + f.d * 2;
+    if (x.melee) sc = Math.abs(f.s - x.s) + 0.55 * f.claim + f.d * 2 + (x.style === 'cleave' && Math.abs(f.s - x.home) > 0.2 ? 0.5 : 0);
     else {
       sc = f.d + (f.K.ward ? -0.3 : 0);
       if (x.weapon === 'bow' && f.armor > 0) sc += 0.45;
@@ -146,7 +237,8 @@
     if (f.uid === h.focus) sc -= 100;
     return sc;
   }
-  function inStretch(x, f) { return Math.abs(f.s - x.home) <= x.wp.wide; }
+  /* on the wall: the stretch in front of their place. On a tower: every lane, but nothing right under the wall. */
+  function inStretch(x, f) { return x.back ? f.d >= HD.towerBlind : Math.abs(f.s - x.home) <= x.wide; }
   function pickTargets(h, x, n) {
     var reach = reachOf(x), list = [];
     for (var i = 0; i < h.foes.length; i++) { var f = h.foes[i]; if (!f.dead && f.d <= reach && inStretch(x, f)) list.push([score(h, x, f), f]); }
@@ -154,11 +246,18 @@
     return list.slice(0, n).map(function (p) { return p[1]; });
   }
   function heroes(h, dt) {
-    var i, x, f, g, want;
+    var i, j, x, y, f, g, want, a;
     for (i = 0; i < h.foes.length; i++) h.foes[i].claim = 0;
+    /* help from a Support hero reaches the places right next to theirs */
+    for (i = 0; i < h.heroes.length; i++) { h.heroes[i].haste = 0; h.heroes[i].might = 0; }
+    for (i = 0; i < h.heroes.length; i++) {
+      y = h.heroes[i]; if ((y.help !== 'haste' && y.help !== 'might') || y.moving) continue;
+      a = HD.helps[y.help].amt * (y.back ? HD.towerHelp : 1);
+      for (j = 0; j < h.heroes.length; j++) { x = h.heroes[j]; if (x !== y && Math.abs(x.home - y.home) <= HD.beside && a > x[y.help]) x[y.help] = a; }
+    }
     for (i = 0; i < h.heroes.length; i++) {
       x = h.heroes[i];
-      if (x.on > 0) x.on -= dt; else if (x.charge < 1) x.charge = Math.min(1, x.charge + dt / x.spec.every);
+      if (x.on > 0) x.on -= dt; else if (x.charge < 1) x.charge = Math.min(1, x.charge + dt / x.ult.every * (x.sk.wind ? 1 + HD.skills.wind.amt : 1));
       x.cd -= dt; if (x.busy > 0) x.busy -= dt;
       /* walking to another place: no blows on the way, and a breath on arriving */
       if (x.moving) {
@@ -170,13 +269,14 @@
         continue;
       }
       if (x.rest > 0) { x.rest -= dt; continue; }
+      if (!x.fights) { x.target = 0; continue; }      /* a blade or a spear on a tower: they help, they do not strike */
       f = x.target ? byUid(h, x.target) : null;
       if (f && (f.dead || f.d > reachOf(x) || !inStretch(x, f) || (h.focus && h.focus !== f.uid && x.cd <= 0))) f = null;
       if (!f && x.busy <= 0) { f = pickTargets(h, x, 1)[0] || null; }
       x.target = f ? f.uid : 0;
       /* a step towards what they fight, never far from their place */
       if (x.busy <= 0) {
-        want = x.melee && f ? Math.max(x.home - HD.lean, Math.min(x.home + HD.lean, f.s)) : x.home;
+        want = x.melee && f ? Math.max(x.home - x.lean, Math.min(x.home + x.lean, f.s)) : x.home;
         g = want - x.s; x.s += Math.max(-0.9 * dt, Math.min(0.9 * dt, g));
       }
       if (!f) continue;
@@ -185,11 +285,24 @@
       attack(h, x, f);
     }
   }
-  /* ---------- moving a hero to another place on the wall ---------- */
-  function setPlace(h, x, place) { x.place = place; x.home = HD.places[place]; x.moving = true; x.target = 0; x.movedAt = h.t; }
+  /* ---------- moving a hero to another place: along the wall, or up to a tower and down again ---------- */
+  function canMove(h, i, place) {
+    var x = h.heroes[i], k, y = null;
+    if (!x || h.over || !(place >= 0 && place < NP) || place !== Math.floor(place) || place === x.place) return false;
+    if (place >= NW && !H.towerOpen(place, h.towers)) return false;
+    if (!H.canStand(x.weapon, x.role, place)) return false;
+    for (k = 0; k < h.heroes.length; k++) if (h.heroes[k].place === place) y = h.heroes[k];
+    return !y || H.canStand(y.weapon, y.role, x.place);
+  }
+  function setPlace(h, x, place) {
+    var was = x.back;
+    x.place = place; x.home = H.placeS(place); x.back = place >= NW; x.fights = !(x.back && x.melee);
+    x.moving = true; x.target = 0; x.movedAt = h.t;
+    if (was !== x.back) x.busy = Math.max(x.busy, HD.climb);
+  }
   function move(h, i, place) {
+    if (!canMove(h, i, place)) return false;
     var x = h.heroes[i], y = null, k;
-    if (!x || h.over || !(place >= 0 && place < HD.places.length) || place === x.place) return false;
     for (k = 0; k < h.heroes.length; k++) if (h.heroes[k].place === place) y = h.heroes[k];
     if (y) setPlace(h, y, x.place);      /* someone is there: the two change places */
     setPlace(h, x, place); h.moves++;
@@ -197,51 +310,63 @@
     return true;
   }
   function attack(h, x, f) {
-    var every = everyOf(x), dur = Math.min(0.7, every * 0.9), wind = dur * 0.457, wp = x.wp, shots = 1, targets = [f];
+    var every = everyOf(h, x), dur = Math.min(0.7, every * 0.9), wind = dur * 0.457, wp = x.wp, shots = 1, targets = [f], pierce = pierceOf(x);
     x.cd = every; x.busy = wind; x.atkT = h.t; x.atkDur = dur;
     if (x.weapon === 'bow') {
-      shots = x.lvl >= 5 ? 3 : x.lvl >= 3 ? 2 : 1;
+      shots = (x.lvl >= 5 ? 3 : x.lvl >= 3 ? 2 : 1) + (x.sk.more ? 1 : 0);
       if (shots > 1) { targets = pickTargets(h, x, shots); if (targets.indexOf(f) < 0) targets[0] = f; while (targets.length < shots) targets.push(f); }
     }
     var uids = [], fly = 0;
     for (var k = 0; k < shots; k++) {
-      var t = targets[k], crit = h.rnd() < x.crit, raw = rawOf(x, crit);
+      var t = targets[k], crit = h.rnd() < x.crit + (x.sk.keen ? HD.skills.keen.amt : 0), raw = rawOf(h, x, crit), est = estimate(t, raw, pierce);
       fly = wp.fly ? 0.1 + wp.fly * t.d : 0;
-      t.incoming += estimate(t, raw, wp.pierce);
-      h.shots.push({ due: h.t + wind + fly, hero: x.i, uid: t.uid, raw: raw, crit: crit, d: t.d, s: t.s, est: estimate(t, raw, wp.pierce) });
+      t.incoming += est;
+      h.shots.push({ due: h.t + wind + fly, hero: x.i, uid: t.uid, raw: raw, crit: crit, pierce: pierce, d: t.d, s: t.s, est: est });
       uids.push(t.uid);
     }
     ev(h, 'atk', { i: x.i, uids: uids, wind: wind, fly: fly, kind: x.weapon });
   }
+  /* What a blow leaves behind: a Support hero's chill, and the skills picked up in this fight. main is the enemy aimed at. */
+  function touch(h, x, f, main) {
+    if (f.dead) return;
+    var S = HD.skills, sl = 0, hold = 0;
+    if (x.help === 'chill') { sl = HD.helps.chill.slow * (x.back ? HD.towerHelp : 1); hold = HD.helps.chill.hold; }
+    if (x.sk.frost && S.frost.slow > sl) { sl = S.frost.slow; hold = S.frost.hold; }
+    if (sl) { if (f.big) sl *= 0.5; if (sl >= f.slow) { f.slow = sl; f.slowT = Math.max(f.slowT, hold); } }
+    if (!main) return;
+    if (x.sk.stagger && ++x.hits % S.stagger.every === 0) f.stun = Math.max(f.stun, S.stagger.stun * (f.big ? 0.5 : 1));
+    if (x.sk.shove && !f.big) f.d = Math.min(1, f.d + S.shove.push);
+  }
   function landHero(h, sh) {
-    var x = h.heroes[sh.hero], wp = x.wp, src = 'h' + x.i, f = byUid(h, sh.uid), i, n, list, hit;
+    var x = h.heroes[sh.hero], wp = x.wp, src = 'h' + x.i, f = byUid(h, sh.uid), p = sh.pierce, i, n, list, hit;
     if (f) f.incoming = Math.max(0, f.incoming - sh.est);
     if (!f || f.dead) { if (x.melee) return; f = nearest(h, sh.d, sh.s, 0.09); if (!f) { ev(h, 'miss', { d: sh.d, s: sh.s, kind: x.weapon }); return; } }
     var d0 = f.d, s0 = f.s;
     if (x.weapon === 'spell') {
-      var r = wp.radius * (x.lvl >= 3 ? 1.33 : 1) * (x.lvl >= 5 ? 1.25 : 1);
+      var r = wp.radius * (x.lvl >= 3 ? 1.33 : 1) * (x.lvl >= 5 ? 1.25 : 1) * (x.sk.more ? 1.25 : 1);
       ev(h, 'burst', { d: d0, s: s0, r: r, kind: 'spell', i: x.i });
       list = h.foes.filter(function (g) { return !g.dead && dist(g.d, g.s, d0, s0) <= r; });
-      for (i = 0; i < list.length; i++) hurt(h, list[i], sh.raw, wp.pierce, src, sh.crit, 'spell');
+      for (i = 0; i < list.length; i++) { hurt(h, list[i], sh.raw, p, src, sh.crit, 'spell'); touch(h, x, list[i], list[i] === f); }
       return;
     }
-    hurt(h, f, sh.raw, wp.pierce, src, sh.crit, x.weapon);
+    hurt(h, f, sh.raw, p, src, sh.crit, x.weapon); touch(h, x, f, true);
     if (x.weapon === 'blade') {
-      n = wp.cleave + (x.lvl >= 3 ? 1 : 0); var reach = reachOf(x) + 0.02;
+      if (x.style === 'duel') return;            /* a duellist's blow is for one enemy */
+      n = wp.cleave + (x.lvl >= 3 ? 1 : 0) + (x.sk.more ? 1 : 0); var reach = reachOf(x) + 0.02;
       list = h.foes.filter(function (g) { return !g.dead && g !== f && g.d <= reach && Math.abs(g.s - s0) <= 0.5; })
         .sort(function (a, b) { return Math.abs(a.s - s0) - Math.abs(b.s - s0); }).slice(0, n);
-      for (i = 0; i < list.length; i++) hurt(h, list[i], sh.raw * (x.lvl >= 5 ? 1 : wp.cleaveDmg), wp.pierce, src, false, 'blade');
+      for (i = 0; i < list.length; i++) { hurt(h, list[i], sh.raw * (x.lvl >= 5 ? 1 : wp.cleaveDmg), p, src, false, 'blade'); touch(h, x, list[i], false); }
     } else if (x.weapon === 'spear') {
-      n = wp.line + (x.lvl >= 3 ? 1 : 0);
+      n = wp.line + (x.lvl >= 3 ? 1 : 0) + (x.sk.more ? 1 : 0);
       list = h.foes.filter(function (g) { return !g.dead && g !== f && g.d >= d0 - 0.005 && g.d <= d0 + 0.07 * (n + 1) && Math.abs(g.s - s0) <= 0.28; })
         .sort(function (a, b) { return a.d - b.d; }).slice(0, n);
-      for (i = 0; i < list.length; i++) hurt(h, list[i], sh.raw * wp.lineDmg, wp.pierce, src, false, 'spear');
+      for (i = 0; i < list.length; i++) { hurt(h, list[i], sh.raw * wp.lineDmg, p, src, false, 'spear'); touch(h, x, list[i], false); }
     } else if (x.weapon === 'axes') {
-      n = (x.lvl >= 3 ? 1 : 0) + (x.lvl >= 5 ? 1 : 0); hit = [f];
+      n = (x.lvl >= 3 ? 1 : 0) + (x.lvl >= 5 ? 1 : 0) + (x.sk.more ? 1 : 0); hit = [f];
       for (i = 0; i < n; i++) {
         var g = nearest(h, d0, s0, 0.16, hit); if (!g) break;
         ev(h, 'glance', { from: [d0, s0], uid: g.uid });
-        hit.push(g); d0 = g.d; s0 = g.s; hurt(h, g, sh.raw * 0.6, wp.pierce, src, false, 'axes');
+        hit.push(g); d0 = g.d; s0 = g.s; hurt(h, g, sh.raw * 0.6, p, src, false, 'axes'); touch(h, x, g, false);
       }
     }
   }
@@ -254,20 +379,31 @@
     bow: { walker: 0.8, runner: 1.0, shield: 0.25, archer: 1.2, seer: 1.3, champion: 0.5, warlord: 0.5 },
     spell: { walker: 1.2, runner: 1.4, shield: 0.6, archer: 1.0, seer: 1.0, champion: 0.4, warlord: 0.4 }
   };
-  /* Where it would move the heroes. A blade or a spear with nothing coming down their own lane goes to the nearest lane that
-     has enemies close and nobody holding it. A hero with a thrown or shot weapon goes to a free place with clearly more to aim at.
+  /* Where it would move the heroes, along the wall only: it leaves a hero on a tower where the player put them.
+     A blade or a spear with nothing coming down their own lane goes to the nearest lane that has enemies close and nobody
+     holding it. A hero with a thrown or shot weapon goes to a free place with clearly more to aim at.
      look is how many seconds ahead it pays attention: the Auto button reacts late, the balance checks' careful player early. */
   function arrange(h, look) {
     var L = HD.lanes, eta = [], mass = [], guard = [], held = [], i, l, f, x, t;
-    for (l = 0; l < L; l++) { eta.push(99); mass.push(0); guard.push(null); held.push(null); }
+    for (l = 0; l < L; l++) { eta.push(99); mass.push(0); guard.push(0); held.push(null); }
     for (i = 0; i < h.foes.length; i++) {
       f = h.foes[i]; if (f.dead || f.stand) continue;
       t = Math.max(0, f.d - WALL) / Math.max(0.001, f.v * (1 - f.slow));
       if (t < eta[f.lane]) eta[f.lane] = t;
       if (t <= look) mass[f.lane] += f.hp / h.ref;
     }
-    for (i = 0; i < h.heroes.length; i++) { x = h.heroes[i]; held[x.place] = x; if (x.melee) guard[x.place] = x; }
-    var free = h.heroes.filter(function (x) { return x.melee && eta[x.place] > look && !x.moving && x.busy <= 0 && h.t - x.movedAt >= 1; }), need = [];
+    /* a lane is held by a blade or a spear standing in it; a cleaver whose own lane is clear also holds the lanes beside it */
+    function calm(x) {
+      if (eta[x.place] <= look) return false;
+      return x.style !== 'cleave' || !((x.place > 0 && eta[x.place - 1] <= look) || (x.place < L - 1 && eta[x.place + 1] <= look));
+    }
+    for (i = 0; i < h.heroes.length; i++) { x = h.heroes[i]; if (!x.back && x.melee) guard[x.place] = 2; }
+    for (i = 0; i < h.heroes.length; i++) {
+      x = h.heroes[i]; if (x.back || x.style !== 'cleave' || x.moving || eta[x.place] <= look) continue;
+      if (x.place > 0 && !guard[x.place - 1]) guard[x.place - 1] = 1;
+      if (x.place < L - 1 && !guard[x.place + 1]) guard[x.place + 1] = 1;
+    }
+    var free = h.heroes.filter(function (x) { return x.melee && !x.back && calm(x) && !x.moving && x.busy <= 0 && h.t - x.movedAt >= 1; }), need = [];
     for (l = 0; l < L; l++) if (eta[l] <= look && !guard[l]) need.push(l);
     need.sort(function (a, b) { return eta[a] - eta[b] || mass[b] - mass[a]; });
     for (i = 0; i < need.length && free.length; i++) {
@@ -275,12 +411,12 @@
       free.sort(function (a, b) { return Math.abs(a.place - l) - Math.abs(b.place - l); });
       x = free.shift(); move(h, x.i, l);
     }
-    /* thrown and shot weapons: a free place with clearly more in their stretch */
+    /* thrown and shot weapons on the wall: a free place with clearly more in their stretch */
     for (i = 0; i < h.heroes.length; i++) {
-      x = h.heroes[i]; if (x.melee || x.moving || x.busy > 0 || h.t - x.movedAt < 3) continue;
+      x = h.heroes[i]; if (x.melee || x.back || x.moving || x.busy > 0 || h.t - x.movedAt < 3) continue;
       held = []; h.heroes.forEach(function (y) { held[y.place] = y; });
       var reach = reachOf(x) + 0.2, best = x.place, bn = -1, cur = 0, p, n, k;
-      for (p = 0; p < HD.places.length; p++) {
+      for (p = 0; p < NW; p++) {
         if (held[p] && held[p] !== x) continue;
         n = 0; for (k = 0; k < h.foes.length; k++) { f = h.foes[k]; if (!f.dead && f.d <= reach && Math.abs(f.s - HD.places[p]) <= x.wp.wide) n += EFF[x.weapon][f.kind]; }
         if (p === x.place) cur = n;
@@ -289,49 +425,99 @@
       if (best !== x.place && bn >= cur + 3) move(h, x.i, best);
     }
   }
+  /* Where an ultimate lands: the enemies within its reach and width, measured from the hero's place. From a tower, every lane. */
+  function zone(h, x, u) {
+    var out = [], i, f, reach = u.reach || reachOf(x), wide = x.back ? 9 : (u.wide || x.wide);
+    for (i = 0; i < h.foes.length; i++) { f = h.foes[i]; if (!f.dead && f.d <= reach && Math.abs(f.s - x.home) <= wide) out.push(f); }
+    return out;
+  }
+  function isBig(f) { return f.big; }
+  /* would the side that plays itself set this hero's ultimate off now? */
+  function wantUlt(h, x) {
+    var u = x.ult, k = u.kind, g = h.gate, i, f, road = 0, big = false, wall = 0, bigWall = false, n = 0, near = false, list;
+    for (i = 0; i < h.foes.length; i++) {
+      f = h.foes[i]; if (f.dead) continue;
+      road++; if (f.big && f.d < 0.5) big = true;
+      if (f.stopped && (f.stand || f.rank <= 1)) { wall++; if (f.big) bigWall = true; if (Math.abs(f.s - x.s) <= HD.guardWide) { n++; if (f.big) near = true; } }
+    }
+    if (k === 'mend') return g.hp <= 0.82 * g.max;
+    if (k === 'shield') return wall >= 4 || bigWall;
+    if (k === 'hold') return n >= 4 || near || (g.hp < 0.5 * g.max && n >= 2);
+    if (k === 'team') {
+      if (u.gate) return wall >= 6 || bigWall || (g.hp < 0.5 * g.max && wall >= 3);
+      return road >= (u.slow ? 12 : 10) || big;
+    }
+    if (k === 'fury') { list = pickTargets(h, x, 9); return list.length >= 3 || list.some(isBig); }
+    list = zone(h, x, u);
+    if (k === 'strike') return list.some(function (f) { return f.big || f.hp >= 5 * h.ref; });
+    return list.length >= (u.need || 4) || list.some(isBig);
+  }
   function autoPlay(h) {
-    var i, j, x, n, f;
+    var i, x, f;
     if (h.t >= h.autoAt) {
       h.autoAt = h.t + 0.1;
-      var bossNear = false, seer = null;
-      for (i = 0; i < h.foes.length; i++) { f = h.foes[i]; if (f.dead) continue; if (f.boss && f.d < 0.25) bossNear = true; if (f.K.ward && f.d < 0.9 && (!seer || f.d < seer.d)) seer = f; }
+      var seer = null;
+      for (i = 0; i < h.foes.length; i++) { f = h.foes[i]; if (!f.dead && f.K.ward && f.d < 0.9 && (!seer || f.d < seer.d)) seer = f; }
       h.focus = seer ? seer.uid : (h.focus && byUid(h, h.focus) ? h.focus : 0);
-      for (i = 0; i < h.heroes.length; i++) {
-        x = h.heroes[i]; if (x.charge < 1 || x.moving) continue;
-        if (x.spec.id === 'mend') { if (h.gate.hp <= 0.82 * h.gate.max) special(h, i); }
-        else if (x.spec.id === 'hold') {
-          n = 0; var big = false;
-          for (j = 0; j < h.foes.length; j++) { f = h.foes[j]; if (f.dead || !f.stopped || Math.abs(f.s - x.s) > HD.guardWide || (!f.stand && f.rank > 1)) continue; n++; if (f.boss) big = true; }
-          if (n >= 4 || big || (h.gate.hp < 0.5 * h.gate.max && n >= 2)) special(h, i);
-        } else {
-          n = 0; var reach = reachOf(x), boss = false;
-          for (j = 0; j < h.foes.length; j++) { f = h.foes[j]; if (!f.dead && f.d <= reach && inStretch(x, f)) { n++; if (f.boss) boss = true; } }
-          if (n >= 3 || boss) special(h, i);
-        }
-      }
+      for (i = 0; i < h.heroes.length; i++) { x = h.heroes[i]; if (x.charge >= 1 && !x.moving && wantUlt(h, x)) special(h, i); }
     }
     if (h.auto !== 'still' && h.t >= h.arrAt) { h.arrAt = h.t + 0.5; arrange(h, h.auto === 'smart' ? HD.carefulLook : HD.autoLook); }
   }
+  /* Set off a hero's ultimate. It is refused, and kept, when it is not charged or has nothing to land on. */
   function special(h, i) {
-    var x = h.heroes[i]; if (!x || x.charge < 1 || h.over) return false;
-    var sp = x.spec; x.charge = 0;
-    if (sp.id === 'fury') { x.on = sp.dur; x.cd = Math.min(x.cd, 0.1); }
-    else if (sp.id === 'hold') { x.on = sp.dur; }
-    else if (sp.id === 'mend') { h.gate.hp = Math.min(h.gate.max, h.gate.hp + sp.heal * h.gate.max); }
-    ev(h, 'special', { i: i, id: sp.id });
+    var x = h.heroes[i]; if (!x || x.charge < 1 || h.over || h.offer) return false;
+    var u = x.ult, k = u.kind, g = h.gate, src = 'h' + x.i, raw = blowOf(h, x) * (u.dmg || 0), list = null, uids = null, f, j, t;
+    if (k === 'blast' || k === 'strike' || k === 'rain') { list = zone(h, x, u); if (!list.length) return false; }
+    x.charge = 0;
+    if (k === 'fury') { x.on = u.dur; x.cd = Math.min(x.cd, 0.1); }
+    else if (k === 'hold') x.on = u.dur;
+    else if (k === 'mend') g.hp = Math.min(g.max, g.hp + u.heal * g.max);
+    else if (k === 'shield') { g.ward = u.amt * g.max; g.wardT = h.t + u.dur; x.on = u.dur; }
+    else if (k === 'team') {
+      x.on = u.dur;
+      ['haste', 'might', 'gate', 'slow'].forEach(function (key) { if (u[key]) { h.team[key] = u[key]; h.team[key + 'T'] = h.t + u.dur; } });
+    } else if (k === 'strike') {
+      /* the enemy the player marked, if it is within reach; otherwise the strongest */
+      f = null; for (j = 0; j < list.length; j++) if (list[j].uid === h.focus) f = list[j];
+      if (!f) { list.sort(function (a, b) { return b.hp - a.hp; }); f = list[0]; }
+      uids = [f.uid];
+      hurt(h, f, raw, u.pierce || 0, src, true, 'ult');
+      if (f.dead) { if (u.mend) g.hp = Math.min(g.max, g.hp + u.mend * g.max); }
+      else if (u.stun) f.stun = Math.max(f.stun, u.stun * (f.big ? 0.5 : 1));
+    } else if (k === 'rain') {
+      list.sort(function (a, b) { return (b.stand ? 1 : 0) - (a.stand ? 1 : 0) || a.d - b.d; });
+      uids = [];
+      for (j = 0; j < u.n; j++) { f = list[j % list.length]; uids.push(f.uid); h.shots.push({ due: h.t + 0.5 + 0.03 * j, def: 'rain', src: src, uid: f.uid, raw: raw, pierce: u.pierce || 0, d: f.d, s: f.s, est: 0 }); }
+    } else if (k === 'blast') {
+      uids = list.map(function (f) { return f.uid; });
+      for (t = 0; t < (u.times || 1); t++) for (j = 0; j < list.length; j++) {
+        f = list[j]; if (f.dead) continue;
+        hurt(h, f, raw, u.pierce || 0, src, false, 'ult');
+        if (f.dead) continue;
+        if (u.stun && (!u.chance || h.rnd() < u.chance)) f.stun = Math.max(f.stun, u.stun * (f.big ? 0.5 : 1));
+        if (u.push) f.d = Math.min(1, f.d + u.push * (f.big ? 0.5 : 1));
+      }
+    }
+    ev(h, 'special', { i: i, id: u.id || k, kind: k, name: u.name, uids: uids, reach: u.reach || 0, wide: x.back ? 9 : (u.wide || 0), s: x.home });
     return true;
   }
 
   /* ---------- the horde ---------- */
   function hitGate(h, f) {
-    var g = h.gate, dmg = Math.max(f.dmg * 0.3, f.dmg - gateArmor(h, f.s)), i, x;
-    /* Hold Fast shields only the stretch its hero stands at */
-    for (i = 0; i < h.heroes.length; i++) { x = h.heroes[i]; if (x.on > 0 && x.spec.id === 'hold' && Math.abs(f.s - x.s) <= HD.guardWide) { dmg *= 1 - x.spec.cut; break; } }
+    var g = h.gate, dmg = Math.max(f.dmg * 0.3, f.dmg - gateArmor(h, f.s)), cut = 0, i, x, a;
+    /* a Defense hero's Shield Wall and Brace the Gate cover only the stretch they stand at */
+    for (i = 0; i < h.heroes.length; i++) {
+      x = h.heroes[i]; if (Math.abs(f.s - x.s) > HD.guardWide) continue;
+      if (x.on > 0 && x.ult.kind === 'hold') cut = Math.max(cut, x.ult.cut);
+      else if (x.sk.brace) cut = Math.max(cut, HD.skills.brace.amt);
+    }
+    dmg *= (1 - cut) * (1 - teamOn(h, 'gate'));
+    if (g.ward > 0 && h.t < g.wardT) { a = Math.min(g.ward, dmg); g.ward -= a; dmg -= a; }
     g.hp -= dmg;
     ev(h, 'gate', { uid: f.uid, dmg: dmg, ranged: f.d > 0.2, s: f.s });
   }
   function foes(h, dt) {
-    var list = h.foes, i, f, K, anyWall = false, frost = h.defs.frost, ditch = h.defs.ditch;
+    var list = h.foes, i, f, K, anyWall = false, frost = h.defs.frost, ditch = h.defs.ditch, tslow = teamOn(h, 'slow'), sv;
     for (i = 0; i < list.length; i++) if (!list[i].dead && !list[i].stand) { anyWall = true; break; }
     /* wards */
     var seers = [];
@@ -347,8 +533,9 @@
     for (i = 0; i < list.length; i++) {
       f = list[i]; if (f.dead) continue; K = f.K;
       if (f.slowT > 0) f.slowT -= dt; else f.slow = 0;
-      if (frost && f.d >= frost.def.from && f.d <= frost.def.to) { f.slow = Math.max(f.slow, frost.def.slow[frost.i] * (f.boss ? 0.5 : 1)); f.slowT = frost.def.hold[frost.i]; }
-      if (ditch && f.d <= ditch.def.to && ditch.def.slow[ditch.i]) { var ds = ditch.def.slow[ditch.i] * (f.boss ? 0.5 : 1); if (ds > f.slow) { f.slow = ds; f.slowT = Math.max(f.slowT, 0.3); } }
+      if (frost && f.d >= frost.def.from && f.d <= frost.def.to) { f.slow = Math.max(f.slow, frost.def.slow[frost.i] * (f.big ? 0.5 : 1)); f.slowT = frost.def.hold[frost.i]; }
+      if (ditch && f.d <= ditch.def.to && ditch.def.slow[ditch.i]) { sv = ditch.def.slow[ditch.i] * (f.big ? 0.5 : 1); if (sv > f.slow) { f.slow = sv; f.slowT = Math.max(f.slowT, 0.3); } }
+      if (tslow) { sv = tslow * (f.big ? 0.5 : 1); if (sv > f.slow) { f.slow = sv; f.slowT = Math.max(f.slowT, 0.3); } }
       var stop;
       if (f.stand && anyWall) { stop = f.stand; f.rank = 0; }
       else { stop = fill[f.lane]; f.rank = rank[f.lane]++; fill[f.lane] += GAP * f.size; }
@@ -421,12 +608,12 @@
         var bt = null, bs = -1;
         for (k = 0; k < list.length; k++) { var sv = list[k].d + (list[k].K.ward ? 3 : list[k].stand ? 2 : 0) + (list[k].uid === h.focus ? 5 : 0); if (sv > bs) { bs = sv; bt = list[k]; } }
         var struck = [bt], d0 = bt.d, s0 = bt.s, path = [[d0, s0]];
-        bt.stun = Math.max(bt.stun, df.stun[L] * (bt.boss ? 0.5 : 1));
+        bt.stun = Math.max(bt.stun, df.stun[L] * (bt.big ? 0.5 : 1));
         hurt(h, bt, df.dmg[L] * P, 0.5, 'thunder', false, 'thunder');
         for (k = 0; k < df.chain[L]; k++) {
           var g = nearest(h, d0, s0, 0.2, struck); if (!g) break;
           struck.push(g); d0 = g.d; s0 = g.s; path.push([d0, s0]);
-          g.stun = Math.max(g.stun, df.stun[L] * 0.5 * (g.boss ? 0.5 : 1));
+          g.stun = Math.max(g.stun, df.stun[L] * 0.5 * (g.big ? 0.5 : 1));
           hurt(h, g, df.dmg[L] * P * 0.6, 0.5, 'thunder', false, 'thunder');
         }
         ev(h, 'thunder', { path: path });
@@ -443,9 +630,9 @@
   }
 
   function step(h, dt) {
-    if (h.over) return;
+    if (h.over || h.offer) return;      /* an offered skill stops the fight until the player has chosen */
     h.t += dt; h.tick++;
-    var i, sh, f;
+    var i, sh, f, x;
     while (h.qi < h.queue.length && h.queue[h.qi].t <= h.t) spawn(h, h.queue[h.qi++]);
     for (i = 0; i < h.waves.length; i++) if (!h.waves[i].warned && h.t >= h.waves[i].t - HD.warn) { h.waves[i].warned = true; ev(h, 'warn', { wave: i }); }
     if (h.auto) autoPlay(h);
@@ -460,29 +647,33 @@
         f = byUid(h, sh.uid);
         if (f) f.incoming = Math.max(0, f.incoming - sh.est);
         if (!f || f.dead) f = nearest(h, sh.d, sh.s, 0.08);
-        if (f) hurt(h, f, sh.raw, sh.pierce, sh.def, false, sh.def); else ev(h, 'miss', { d: sh.d, s: sh.s, kind: sh.def });
+        if (f) hurt(h, f, sh.raw, sh.pierce, sh.src || sh.def, false, sh.def); else ev(h, 'miss', { d: sh.d, s: sh.s, kind: sh.def });
       } else landHero(h, sh);
     }
     for (i = h.foes.length - 1; i >= 0; i--) if (h.foes[i].dead) h.foes.splice(i, 1);
-    /* the gate: Support heroes mend it all through the fight */
+    /* the gate: the menders among the Support heroes mend it all through the fight */
     var g = h.gate, mend = 0;
-    for (i = 0; i < h.heroes.length; i++) if (h.heroes[i].role === 'support') mend += h.heroes[i].atk * HD.mend * (1 + 0.25 * (h.heroes[i].lvl - 1));
+    for (i = 0; i < h.heroes.length; i++) {
+      x = h.heroes[i];
+      if (x.help === 'mend') mend += x.atk * HD.mend * (1 + 0.25 * (x.lvl - 1)) * (x.back ? HD.towerHelp : 1) * (x.sk.salve ? 1 + HD.skills.salve.amt : 1);
+    }
     if (mend && g.hp < g.max) g.hp = Math.min(g.max, g.hp + mend * dt);
     if (h.qi >= h.queue.length && !h.foes.length) { h.over = 'win'; ev(h, 'end', { win: true }); }
   }
 
   function result(h) {
     var g = Math.max(0, h.gate.hp / h.gate.max), win = h.over === 'win', rows = [], t = Math.max(1, h.t);
-    h.heroes.forEach(function (x) { var v = h.dmg['h' + x.i] || 0; rows.push({ key: 'h' + x.i, hero: x.id, name: x.name, sub: x.wp.name + ' · level ' + x.lvl, total: v, dps: v / t }); });
+    h.heroes.forEach(function (x) { var v = h.dmg['h' + x.i] || 0; rows.push({ key: 'h' + x.i, hero: x.id, name: x.name, sub: x.wp.name + ' · level ' + x.lvl, total: v, dps: v / t, got: x.got.slice() }); });
     h.defList.forEach(function (x) { if (x.key === 'frost') return; var v = h.dmg[x.key] || 0; rows.push({ key: x.key, def: x.key, name: x.def.name, sub: 'Defence · level ' + x.lvl, total: v, dps: v / t }); });
     rows.sort(function (a, b) { return b.total - a.total; });
-    return { win: win, stars: win ? (g >= HD.stars[0] ? 3 : g >= HD.stars[1] ? 2 : 1) : 0, gate: g, time: h.t, rows: rows, kills: h.kills, total: h.total, moves: h.moves };
+    return { win: win, stars: win ? (g >= HD.stars[0] ? 3 : g >= HD.stars[1] ? 2 : 1) : 0, gate: g, time: h.t, rows: rows, kills: h.kills, total: h.total, moves: h.moves,
+      fallen: h.fallen, picks: h.picks.map(function (p) { return { hero: h.heroes[p.i].id, key: p.key }; }) };
   }
   /* Play a whole fight without a screen. Used by the balance checks. */
   H.run = function (o) {
     o.quiet = true; if (!o.auto) o.auto = 'smart';
     var h = H.create(o), dt = 0.05, guard = 0;
-    while (!h.over && guard++ < 20 * 400) h.step(dt);
+    while (!h.over && guard++ < 20 * 1500) h.step(dt);
     if (!h.over) h.over = 'lose';
     return h.result();
   };

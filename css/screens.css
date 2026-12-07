@@ -210,3 +210,8 @@ select.pick { width: 100%; min-width: 0; padding: 7px 8px; border-radius: 7px; b
 .rt-name { min-width: 0; display: flex; flex-direction: column; line-height: 1.2; } .rt-nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rt-l { flex: 0 0 56px; text-align: center; } .rt-l.rate-letter { font-size: 19px; }
 .camp-tools { gap: 8px; }
+
+/* patch notes */
+.linkbtn { background: none; border: 0; padding: 0; color: var(--gold2); font: inherit; text-decoration: underline; cursor: pointer; }
+.notes-build { margin-top: 12px; } .notes-build:first-child { margin-top: 0; } .notes-build.new b { color: var(--gold2); }
+.notes-build ul { margin: 4px 0 0; padding-left: 18px; } .notes-build li { margin: 3px 0; font-size: 13.5px; line-height: 1.35; }

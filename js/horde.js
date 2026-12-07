@@ -5,16 +5,29 @@
   'use strict';
   var W = window.WOA, D = W.D, HD = D.horde, S = W.State, H = W.Horde, UI = W.UI, h = UI.h;
   var V = W.HordeView = {}, cur = null, tab = 'stages';
-  var TAU = Math.PI * 2, STEP = 1 / 60, PAD = 8, HERO_D = -0.035, BACK_D = -0.1;
+  var TAU = Math.PI * 2, STEP = 1 / 60, PAD = 8, HERO_D = -0.035, BACK_D = -0.1, TOWER_D = -0.17, NW = HD.places.length, NP = NW + HD.towers.length;
   var TM = { attack: { dur: 0.7, hit: 0.32 }, cast: { dur: 0.9, hit: 0.45 }, dead: { dur: 1.1 }, victory: { dur: 1.2 }, walk: { dur: 0.8 } };
   function tm(p) { try { var t = W.Units.timing[p]; if (t && t.dur) return t; } catch (e) {} return TM[p]; }
   function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
   function mmss(t) { t = Math.max(0, Math.floor(t)); return Math.floor(t / 60) + ':' + ('0' + t % 60).slice(-2); }
   function weaponOf(id) { return HD.weapons[HD.heroWeapon[id] || 'blade']; }
-  function specOf(id) { return HD.roles[D.heroes[id].role].special; }
+  function specOf(id) { return H.ultOf(id); }
+  function waveName(kind, n, elite) { var K = HD.kinds[kind]; return elite ? 'Elite ' + (K.one || K.name) : K.name + (n > 1 ? ' ×' + n : ''); }
+  /* may this hero stand at this place? '' if so, otherwise the reason in plain words */
+  function whyNot(id, place) {
+    if (place < NW) return '';
+    if (!H.towerOpen(place, S.hordeLevel('towers'))) return 'That tower is not built yet. Build Towers in the stronghold to open the two side towers.';
+    if (!H.canStand(HD.heroWeapon[id] || 'blade', D.heroes[id].role, place)) return D.heroes[id].name + ' fights at the wall. Only bows, spells, thrown axes and Support heroes can take a tower.';
+    return '';
+  }
+  /* how a hero fights in this mode, in a sentence or two */
+  function heroLine(id) {
+    var d = D.heroes[id], wp = weaponOf(id), sk = H.styleOf(id), st = HD.styles[sk], hp = HD.helps[H.helpOf(id)];
+    return (st ? 'Fights at the wall with a blade. ' + st.name + ': ' + st.text + (sk === 'duel' ? ' Holds the lane they stand in.' : '') : wp.text + ' ' + wp.cover) + ' ' + (hp ? hp.text : HD.roles[d.role].text);
+  }
   function wlvl(id) { return H.weaponLevel(S.rank(id)); }
   /* the lanes a wave comes down: a boss keeps to one lane of its side */
-  function waveLanes(kind, side) { var sd = HD.sides[side] || HD.sides.A; return HD.kinds[kind].boss ? [sd.lanes[Math.floor(sd.lanes.length / 2)]] : sd.lanes; }
+  function waveLanes(kind, side, elite) { var sd = HD.sides[side] || HD.sides.A; return HD.kinds[kind].boss || elite ? [sd.lanes[Math.floor(sd.lanes.length / 2)]] : sd.lanes; }
   /* five small boxes for the five lanes, lit where something comes down */
   function lanePic(lanes) { var el = h('span.hd-lanes'); for (var l = 0; l < HD.lanes; l++) el.appendChild(h('i' + (lanes.indexOf(l) >= 0 ? '.on' : ''))); return el; }
   /* what stands in front of each lane: 'held' (a blade or a spear in that lane), 'reach' (only thrown or shot weapons cover it) or 'open' */
@@ -24,7 +37,7 @@
     wall.forEach(function (id, place) {
       if (!id) return;
       var wk = HD.heroWeapon[id] || 'blade', melee = wk === 'blade' || wk === 'spear';
-      H.lanesFrom(wk, place).forEach(function (l) { if (melee) out[l] = 'held'; else if (out[l] === 'open') out[l] = 'reach'; });
+      H.lanesFrom(wk, place, H.styleOf(id)).forEach(function (l) { if (melee) out[l] = 'held'; else if (out[l] === 'open') out[l] = 'reach'; });
     });
     return out;
   }
@@ -77,9 +90,10 @@
     var next = S.hordeNextStage();
     p.appendChild(h('div.panel.wood.chapter-head.hd-how', null,
       h('div', null, UI.icon('shield', 18), h('span', null, 'Your heroes stand behind the gate. ', h('b', { text: 'The gate is the life bar:' }), ' if it falls, the fight is lost.')),
-      h('div', null, UI.icon('flag', 18), h('span', null, 'The wall has ', h('b', { text: 'five places' }), ', one in front of each lane of the road. A blade or a spear holds only the lane it stands in. Thrown axes and spells cover three lanes. A bow covers the whole road from the middle place.')),
+      h('div', null, UI.icon('flag', 18), h('span', null, 'The wall has ', h('b', { text: 'five places' }), ', one in front of each lane of the road, and ', h('b', { text: 'three towers' }), ' behind it. A blade or a spear holds the lane it stands in; a cleaver also reaches into the lanes beside it. Thrown axes and spells cover three lanes, a bow more. From a tower a bow, a spell or thrown axes aim down every lane, but not right under the wall.')),
       h('div', null, UI.icon('swap', 18), h('span', null, h('b', { text: 'You place your heroes' }), ' before the fight and move them during it: tap a hero, then a place. A hero on the move does not strike, so move early. A horn and a red glow on the road show where the next wave will come down.')),
-      h('div', null, UI.icon('frenzy', 18), h('span', null, 'Tap a hero\'s picture when it glows to set off their special. Tap an enemy to turn every weapon on it.')),
+      h('div', null, UI.icon('frenzy', 18), h('span', null, 'Every champion has an ', h('b', { text: 'ultimate' }), ' of their own with a long wait. Tap their picture when it glows to set it off. Tap an enemy to turn every weapon on it.')),
+      h('div', null, UI.icon('execute', 18), h('span', null, 'A stage comes in ', h('b', { text: 'three assaults' }), '. An elite closes each of the first two and a boss the last. When one falls the fight stops and you ', h('b', { text: 'choose a new skill' }), ' for one of your champions, for the rest of that fight.')),
       h('div', null, UI.icon('upgrade', 18), h('span', null, 'Every stage has its own level, and asks for about ', h('b', { text: 'two of three' }), ': levels, gear, champions. Levels and gear come from the Campaign.')),
       h('div', null, UI.icon('star', 18), h('span', null, 'Stars come from how much of the gate is left. They build the ', h('b', { text: 'stronghold' }), ': more heroes, a stronger gate, wall defences.'))));
     var list = h('div.stage-list');
@@ -153,7 +167,7 @@
     var n = prm.n || S.hordeNextStage(), st = D.hordeStage(n), ss = S.hordeStage(n), first = !ss.clears;
     var posts = S.hordePosts(), crews = S.hordeCrews(), wall = S.hordeWall(), team = S.hordeTeam(), built = S.hordeDefs(), manned = S.hordeManned(), i;
     if (!prm.seen) { prm.seen = true; pick = -1; }
-    if (pick >= HD.places.length) pick = -1;
+    if (pick >= NP) pick = -1;
     p.appendChild(h('div.row.pre-head', null,
       UI.btn('', 'dark iconbtn', function () { UI.go('horde', { tab: 'stages' }); }, { icon: 'back', sound: 'ui_back' }),
       h('div.grow', null, h('h2', { text: st.name }), h('div.small.dim', { text: 'Horde Defense · Stage ' + n + ' of ' + HD.stages.length + ' · Enemies level ' + st.lvl })),
@@ -193,25 +207,35 @@
       h('div.tiny.caps.gold', { text: 'On the wall  ·  ' + team.length + ' of ' + posts + ' heroes' }),
       h('span.small', null, UI.icon('shield', 18), ' Gate strength ', h('b', { text: W.fmt(gateOf(team)) }))));
     function page(id) { UI.go('hero', { id: id, back: { name: 'hordeprep', params: prm, label: 'The wall' } }); }
-    var tiles = h('div.hd-wall');
-    for (i = 0; i < HD.places.length; i++) (function (i) {
-      var id = wall[i], tile;
+    var tiles = h('div.hd-wall'), towers = h('div.hd-wall.hd-towers'), twLvl = S.hordeLevel('towers');
+    function tileFor(i) {
+      var id = wall[i], tower = i >= NW, open = !tower || H.towerOpen(i, twLvl), tile;
       function tap() {
+        var a = pick >= 0 ? wall[pick] : null, why, w2;
         if (pick === i) pick = -1;
-        else if (pick >= 0 && (wall[pick] || id)) { var w2 = wall.slice(), was = w2[pick]; w2[pick] = w2[i]; w2[i] = was; S.setHordeWall(w2); pick = -1; UI.sfx('equip'); }
-        else pick = i;
+        else if (pick >= 0 && (a || id)) {
+          why = (a ? whyNot(a, i) : '') || (id ? whyNot(id, pick) : '');
+          if (why) { UI.sfx('ui_error'); UI.toast(why, true); pick = -1; UI.refresh(); return; }
+          w2 = wall.slice(); w2[pick] = id; w2[i] = a; S.setHordeWall(w2); pick = -1; UI.sfx('equip');
+        } else pick = i;
         UI.refresh();
       }
-      if (id) tile = UI.heroCard(id, { level: S.level(id), sub: weaponOf(id).name + ' ' + wlvl(id), sel: pick === i, onhold: page, onclick: tap });
+      if (!open) tile = h('div.card.hero-card.emptyslot.shut', { onclick: function () { UI.sfx('ui_error'); UI.toast(whyNot('', i), true); } }, UI.icon('lock', 22, { dim: 0.5 }));
+      else if (id) tile = UI.heroCard(id, { level: S.level(id), sub: weaponOf(id).name + ' ' + wlvl(id), sel: pick === i, onhold: page, onclick: tap });
       else tile = h('div.card.hero-card.emptyslot' + (pick === i ? '.sel' : ''), { onclick: function () { UI.sfx('ui_tap'); tap(); } }, UI.icon('plus', 24, { dim: 0.5 }));
-      tiles.appendChild(h('div.hd-place', null, tile, h('div.hd-cover.' + cover[i], { text: cover[i] === 'held' ? 'Held' : cover[i] === 'reach' ? 'Reached' : 'Open' })));
-    })(i);
+      (tower ? towers : tiles).appendChild(h('div.hd-place', null, tile, tower ? h('div.hd-cover.tower', { text: open ? 'Tower' : 'Not built' })
+        : h('div.hd-cover.' + cover[i], { text: cover[i] === 'held' ? 'Held' : cover[i] === 'reach' ? 'Reached' : 'Open' })));
+    }
+    for (i = 0; i < NP; i++) tileFor(i);
     tp.appendChild(tiles);
+    tp.appendChild(h('div.tiny.caps.gold', { style: 'margin:8px 0 0', text: 'Towers behind the wall' }));
+    tp.appendChild(towers);
     tp.appendChild(h('div.row.between.wrap.hd-wallhint', null,
       h('span.tiny.dim', { text: selId ? 'Tap another place to move ' + D.heroes[selId].name + ' there, or a hero below to send them in instead.'
-        : pick >= 0 ? 'Tap a hero below to stand them here.' : 'Five places, left to right along the wall. Tap a hero, then a place, to move them.' }),
+        : pick >= 0 ? 'Tap a hero below to stand them here.' : 'Five places along the wall, three towers behind it. Tap a hero, then a place, to move them.' }),
       selId ? UI.btn('Take ' + D.heroes[selId].name + ' off the wall', 'dark sm', function () { var w2 = wall.slice(); w2[pick] = null; S.setHordeWall(w2); pick = -1; UI.refresh(); }, { icon: 'minus' }) : null));
     tp.appendChild(h('div.tiny.dim', { text: 'Held: a blade or a spear stands in that lane. Reached: only thrown or shot weapons cover it. Open: nothing can touch what comes down it until you move someone over.'
+      + ' A tower: a bow, a spell or thrown axes aim down every lane from there, but cannot hit what stands right under the wall. A Support hero helps ' + Math.round((HD.towerHelp - 1) * 100) + '% more from a tower; one with a blade or a spear does not strike from there.'
       + (posts < HD.places.length ? ' Build Hero posts in the stronghold to bring a ' + (posts + 1) + 'th hero.' : '') + ' Press and hold a hero (or right click) to open their page.' }));
     var tl = h('div.hd-teamlist');
     wall.forEach(function (id) {
@@ -219,7 +243,7 @@
       var d = D.heroes[id], wp = weaponOf(id), sp = specOf(id);
       tl.appendChild(h('div.hd-teamrow', null, UI.icon(wp.icon, 20),
         h('span', null, h('b', { text: d.name }), ' · ' + UI.roleName(d.role) + ' · ' + wp.name + ' ' + wlvl(id) + '. ',
-          h('span.dim', { text: wp.text + ' ' + wp.cover + ' ' + HD.roles[d.role].text + ' Special, ' + sp.name + ': ' + sp.text }))));
+          h('span.dim', { text: heroLine(id) + ' Ultimate, ' + sp.name + ': ' + sp.text }))));
     });
     tp.appendChild(tl);
     if (team.length) tp.appendChild(h('div.tiny.dim', { style: 'margin-top:6px', text: 'The number after a weapon is its level in this mode: 1 plus the hero\'s rank. Each level adds ' + Math.round(HD.lvlDmg * 100) + '% damage; levels 3 and 5 add a new trick.' }));
@@ -234,6 +258,7 @@
             if (team.length >= posts) { UI.sfx('ui_error'); UI.toast(full, true); return; }
             for (k = 0; k < MIDDLE_FIRST.length; k++) if (!w2[MIDDLE_FIRST[k]]) { at = MIDDLE_FIRST[k]; break; }
           } else if (!w2[at] && team.length >= posts) { UI.sfx('ui_error'); UI.toast(full, true); return; }
+          var why = whyNot(id, at); if (why) { UI.sfx('ui_error'); UI.toast(why, true); return; }
           w2[at] = id; S.setHordeWall(w2); pick = -1; UI.sfx('equip'); UI.refresh(); } }));
       });
       tp.appendChild(bench);
@@ -241,15 +266,24 @@
     cols.appendChild(tp);
 
     /* when each wave sets out, and down which lanes */
-    var pl = h('div.panel.hd-plan', null, h('div.tiny.caps.gold', { text: 'How they come  ·  ' + st.waves.length + ' waves' }),
-      h('div.tiny.dim', { style: 'margin-top:3px', text: 'The five boxes are the five lanes, left to right like the wall. In the fight a horn sounds ' + HD.warn + ' seconds before each wave and the road glows red where it will come down.' }));
-    var wl = h('div.hd-waves');
+    var pl = h('div.panel.hd-plan', null, h('div.tiny.caps.gold', { text: 'How they come  ·  ' + st.acts + ' assaults' }),
+      h('div.tiny.dim', { style: 'margin-top:3px', text: 'The stage is this list three times over, bigger and tougher each time. An elite closes each of the first two assaults and a boss the last; when one falls you choose a new skill for a champion. The five boxes are the five lanes, left to right like the wall. In the fight a horn sounds ' + HD.warn + ' seconds before each wave and the road glows red where it will come down.' }));
+    var A = HD.acts, wl = h('div.hd-waves');
+    pl.appendChild(h('div.tiny.caps.gold.hd-act', { text: A.name[0] }));
     st.waves.forEach(function (w) {
-      var K = HD.kinds[w[1]], sd = HD.sides[w[4]] || HD.sides.A;
-      wl.appendChild(h('div.hd-wave' + (K.boss ? '.boss' : ''), null, h('span.t', { text: mmss(w[0]) }), lanePic(waveLanes(w[1], w[4])),
-        h('span.grow', null, h('b', { text: K.name }), w[2] > 1 ? ' ×' + w[2] : '', h('span.dim', { text: '  ' + sd.name }))));
+      if (w[5]) return;
+      var K = HD.kinds[w[1]], sd = HD.sides[w[4]] || HD.sides.A, el = w[6] === 'elite';
+      wl.appendChild(h('div.hd-wave' + (K.boss || el ? '.boss' : ''), null, h('span.t', { text: mmss(w[0]) }), lanePic(waveLanes(w[1], w[4], el)),
+        h('span.grow', null, h('b', { text: el ? 'Elite ' + K.one : K.name }), !el && w[2] > 1 ? ' ×' + w[2] : '', h('span.dim', { text: '  ' + sd.name }))));
     });
     pl.appendChild(wl);
+    for (var ak = 1; ak < st.acts; ak++) (function (k) {
+      var caps = st.waves.filter(function (w) { return (w[5] || 0) === k && (w[6] === 'elite' || HD.kinds[w[1]].boss); })
+        .map(function (w) { return (w[6] === 'elite' ? 'an Elite ' + HD.kinds[w[1]].one : 'the ' + HD.kinds[w[1]].name) + ' at ' + mmss(w[0]); });
+      pl.appendChild(h('div.tiny.caps.gold.hd-act', { text: A.name[k] + '  ·  from ' + mmss(st.starts[k]) }));
+      pl.appendChild(h('div.small', { text: 'The same waves again' + (k % 2 ? ', left and right swapped' : '') + ': about ' + Math.round(100 * (A.count[k] / A.count[0] - 1)) + '% more enemies, '
+        + Math.round(100 * (A.grow[k] - 1)) + '% tougher.' + (caps.length ? ' With ' + caps.join(' and ') + '.' : '') }));
+    })(ak);
     right.appendChild(pl);
 
     var dp = h('div.panel', { style: 'margin-top:8px' }, h('div.row.between.wrap', null,
@@ -384,6 +418,13 @@
       for (var sg = 0; sg < 21; sg++) { a = P(f, 0.03 + sg * 0.05, q); b = P(f, 0.058 + sg * 0.05, q); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
     }
     g.globalAlpha = 1;
+    /* the three towers behind the wall: a round platform each; one that is not built is only a faint ring */
+    for (i = 0; i < HD.towers.length; i++) {
+      p = P(f, TOWER_D, HD.towers[i]);
+      ell(g, p[0], p[1], f.U * 0.32, f.U * 0.125);
+      if (H.towerOpen(NW + i, f.b.towers)) { g.fillStyle = 'rgba(58,42,26,0.85)'; g.fill(); g.strokeStyle = 'rgba(0,0,0,0.45)'; g.lineWidth = 4; g.stroke(); g.strokeStyle = 'rgba(244,214,132,0.55)'; g.lineWidth = 1.5; g.stroke(); }
+      else { g.strokeStyle = 'rgba(244,214,132,0.18)'; g.lineWidth = 1.5; g.stroke(); }
+    }
     for (i = 0; i < HD.places.length; i++) {
       p = P(f, HERO_D, HD.places[i]);
       ell(g, p[0], p[1], f.U * 0.3, f.U * 0.11); g.strokeStyle = 'rgba(0,0,0,0.3)'; g.lineWidth = 3.5; g.stroke();
@@ -495,7 +536,7 @@
   }
   function say(f, x, y, s, color, size) { if (f.texts.length > 18) f.texts.shift(); f.texts.push({ x: x, y: y, text: s, color: color, size: size, t0: f.clock }); }
   function banner(f, big, small) { f.bannerEl.textContent = ''; f.bannerEl.appendChild(h('div.bt-banner-in', null, h('div.big', { text: big }), small ? h('div.small', { text: small }) : null)); }
-  function heroPos(f, x) { return P(f, x.melee ? HERO_D : BACK_D, x.s); }
+  function heroPos(f, x) { return P(f, x.back ? TOWER_D : x.melee ? HERO_D : BACK_D, x.s); }
   function foeH(f, foe) { var sh = f.sheets[foe.look]; return f.U * (sh ? sh.hs : 1) * sizeAt(foe.d) * foe.size; }
   function spark(f, x, y, col, n) {
     for (var i = 0; i < n; i++) { var a = Math.random() * TAU, v = 40 + Math.random() * 90; f.fx.push({ k: 'spark', x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 50, col: col, z: 1.4 + Math.random() * 1.4, t0: f.clock, t1: f.clock + 0.22 + Math.random() * 0.2 }); }
@@ -516,6 +557,7 @@
         if (!foe) break;
         f.by[e.uid] = foe; foe.vd = foe.d; foe.wk = foe.walk; foe.flashT = -9;
         if (foe.boss) { banner(f, foe.K.name, 'is coming down the road'); sfx(f, 'boss_arrive'); UI.music('boss'); f.bosses++; }
+        else if (foe.elite) { banner(f, 'Elite ' + foe.K.one, 'is coming down the road'); sfx(f, 'boss_arrive'); }
         break;
       case 'die':
         foe = f.by[e.uid]; if (!foe) break; delete f.by[e.uid];
@@ -524,6 +566,7 @@
         f.corpses.push({ look: foe.look, x: p[0], y: p[1], sc: sizeAt(foe.d) * foe.size, t0: t });
         sfx(f, 'death', { pitch: foe.boss ? 0.7 : 0.9 + Math.random() * 0.3, volume: foe.boss ? 1 : 0.6 }, 0.12);
         if (foe.boss) { shake(f, 8); banner(f, foe.K.name + ' falls'); if (--f.bosses <= 0 && !b.over) UI.music('battle'); }
+        else if (foe.elite) { shake(f, 6); banner(f, 'The elite falls'); }
         break;
       case 'hit':
         foe = f.by[e.uid]; if (!foe) break;
@@ -569,6 +612,7 @@
       case 'warn':
         if (!b.waves[e.wave]) break;
         f.warns.push(b.waves[e.wave]);
+        if (b.waves[e.wave].act > (f.actSeen == null ? -1 : f.actSeen)) { f.actSeen = b.waves[e.wave].act; banner(f, HD.acts.name[f.actSeen], 'Assault ' + (f.actSeen + 1) + ' of ' + HD.acts.n); }
         sfx(f, 'wave_start', { pitch: 1.15, volume: 0.45 }, 0.6);
         break;
       case 'special':
@@ -613,6 +657,11 @@
         f.fx.push({ k: 'zap', pts: o, seed: (Math.random() * 1000) | 0, t0: t, t1: t + 0.28 });
         f.flashAt = f.real; sfx(f, 'stun', null, 0.2); shake(f, 3);
         break;
+      case 'offer': offerSkill(f); break;
+      case 'chosen':
+        x = b.heroes[e.i]; p = heroPos(f, x);
+        say(f, p[0], p[1] - U * 1.2, HD.skills[e.key].name, '#f4d684', 15); x.upT = t;
+        break;
       case 'end':
         f.ended = true; f.endAt = t; f.root.classList.add('over');
         UI.music('none'); UI.sfx(e.win ? 'victory' : 'defeat');
@@ -635,11 +684,31 @@
     return { d: d, s: (g.ax * (y - g.G[1]) - g.ay * (x - g.G[0])) / det / (g.half * (1 - 0.4 * d)) };
   }
   function placeAt(s) { return W.clamp(Math.round((s - HD.places[0]) / (HD.places[1] - HD.places[0])), 0, HD.places.length - 1); }
+  /* the place under a spot: behind the wall it is the nearest tower, otherwise the nearest place on the wall */
+  function placeFor(at) {
+    if (at.d >= (BACK_D + TOWER_D) / 2) return placeAt(at.s);
+    var best = 0, bd = 9; HD.towers.forEach(function (s, k) { var v = Math.abs(at.s - s); if (v < bd) { bd = v; best = k; } });
+    return NW + best;
+  }
+  /* An elite or a boss has fallen: the fight waits while the player gives one champion a new skill. */
+  function offerSkill(f) {
+    var b = f.b, of = b.offer, m; if (!of || f.offerOpen || f.ended) return;
+    f.offerOpen = true; UI.sfx('ui_open');
+    var body = h('div.hd-offer', null, h('p.small.dim', { text: 'The fight waits. Pick one champion to learn a new skill. It lasts for the rest of this fight.' }));
+    of.options.forEach(function (o, k) {
+      var x = b.heroes[o.i], sk = HD.skills[o.key];
+      body.appendChild(h('button.hd-offer-opt', { type: 'button', onclick: function () { if (!b.choose(k)) return; UI.sfx('upgrade'); m.close(); } },
+        h('img.face', { src: UI.faceUrl(x.id), alt: '', draggable: 'false' }),
+        h('span.grow', null, h('b', { text: x.name }), h('span.sk', null, UI.icon(sk.icon, 18), sk.name), h('span.small', { text: H.skillText(o.key, x.weapon) }))));
+    });
+    m = UI.modal({ title: 'Choose a new skill', sticky: true, cls: 'hd-offer-modal', body: body, onclose: function () { f.offerOpen = false; } });
+  }
   function onRoad(at) { return at.d > -0.34 && at.d < 1.08 && Math.abs(at.s) < 1.25; }
   function spot(f, ev) { var r = f.canvas.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; }
   /* send a hero to a place; if someone stands there, the two change places */
   function sendHero(f, i, place) {
-    if (f.ended || f.loading || f.paused || !f.b.move(i, place)) return false;
+    if (f.ended || f.loading || f.paused) return false;
+    if (!f.b.move(i, place)) { if (place >= NW && place !== f.b.heroes[i].place) { UI.sfx('ui_error'); UI.toast(whyNot(f.b.heroes[i].id, place) || 'They cannot go there.', true); } return false; }
     f.moved = true; return true;
   }
   /* A tap on a hero chooses them; the next tap on a place or a lane sends them there. A hero can also be dragged to a place.
@@ -664,9 +733,9 @@
       try { f.canvas.setPointerCapture(ev.pointerId); } catch (e) {}
       return;
     }
-    if (f.sel >= 0 && at.d < 0.09 && onRoad(at)) { sendHero(f, f.sel, placeAt(at.s)); f.sel = -1; return; }
+    if (f.sel >= 0 && at.d < 0.09 && onRoad(at)) { sendHero(f, f.sel, placeFor(at)); f.sel = -1; return; }
     if (best) { b.setFocus(b.focus === best.uid ? 0 : best.uid); UI.sfx('ui_tap'); }
-    else if (f.sel >= 0) { if (onRoad(at)) sendHero(f, f.sel, placeAt(at.s)); f.sel = -1; }
+    else if (f.sel >= 0) { if (onRoad(at)) sendHero(f, f.sel, placeFor(at)); f.sel = -1; }
     else if (b.focus) b.setFocus(0);
   }
   function onMove(ev) {
@@ -678,7 +747,7 @@
     var f = cur, g = f && f.drag; if (!g || g.pid !== ev.pointerId) return;
     f.drag = null;
     if (f.ended || f.loading || f.paused) return;
-    if (g.moved) { var at = roadAt(f, g.x, g.y); if (onRoad(at)) sendHero(f, g.i, placeAt(at.s)); f.sel = -1; return; }
+    if (g.moved) { var at = roadAt(f, g.x, g.y); if (onRoad(at)) sendHero(f, g.i, placeFor(at)); f.sel = -1; return; }
     if (g.was === g.i) f.sel = -1;
     else if (g.was >= 0) { sendHero(f, g.was, f.b.heroes[g.i].place); f.sel = -1; }
     else { f.sel = g.i; UI.sfx('ui_tap'); }
@@ -716,7 +785,8 @@
       clock: 0, real: 0, last: 0, acc: 0, w: 0, h: 0, U: 80, by: {}, corpses: [], fx: [], texts: [], list: [], timers: [], sheets: {}, imgs: {}, lastSfx: {}, bosses: 0,
       shakeAt: -9, shakeAmp: 4, endAt: 0, gateHit: -9, flashAt: -9, hudNext: '', sel: -1, drag: null, moved: false, warns: [], struck: [0, 0, 0, 0, 0], hudGate: -1, hudLeft: -1, hudSec: -1 };
     f.b = H.create({ stage: st, heroes: team.map(function (id) { return H.heroSpec(id, S.stats(id), S.level(id), S.rank(id), wall.indexOf(id)); }), defs: defs, gate: S.hordeLevel('gate'),
-      seed: ((Date.now() & 0xfffffff) ^ Math.floor(Math.random() * 1e9)) >>> 0, auto: f.auto ? 'near' : null });
+      seed: ((Date.now() & 0xfffffff) ^ Math.floor(Math.random() * 1e9)) >>> 0, auto: f.auto ? 'near' : null,
+      towers: S.hordeLevel('towers'), hall: S.hordeLevel('hall'), horn: S.hordeLevel('horn'), pick: 'ask' });
     f.heroInfo = team.map(function (id) { try { return W.Units.info(id); } catch (e) { return { attackKind: 'melee', accent: '#d7a440', heightScale: 1 }; } });
     f.canvas = h('canvas.hd-canvas');
     f.clockEl = h('span', { text: '0:00' });
@@ -775,8 +845,8 @@
   function renderNext(f) {
     var el = f.nextEl, b = f.b, x = f.sel >= 0 ? b.heroes[f.sel] : null, w = f.loading ? null : b.next();
     el.textContent = '';
-    if (x) { el.appendChild(h('div.hd-nextline.move', null, UI.face(x.id, 24), h('span', null, 'Tap a place on the wall, or a lane, to send ', h('b', { text: x.name }), ' there.'))); return; }
-    if (w) el.appendChild(h('div.hd-nextline', null, lanePic(waveLanes(w.kind, w.side)), h('span', null, 'Next: ', h('b', { text: HD.kinds[w.kind].name + (w.n > 1 ? ' ×' + w.n : '') }), ' · ' + HD.sides[w.side].name + ' · ' + Math.max(0, Math.ceil(w.t - b.t)) + ' s')));
+    if (x) { el.appendChild(h('div.hd-nextline.move', null, UI.face(x.id, 24), h('span', null, 'Tap a place on the wall, a tower or a lane to send ', h('b', { text: x.name }), ' there.'))); return; }
+    if (w) el.appendChild(h('div.hd-nextline', null, lanePic(waveLanes(w.kind, w.side, w.elite)), h('span', null, (w.act + 1) + '/' + HD.acts.n + ' · Next: ', h('b', { text: waveName(w.kind, w.n, w.elite) }), ' · ' + HD.sides[w.side].name + ' · ' + Math.max(0, Math.ceil(w.t - b.t)) + ' s')));
     else if (!f.loading) el.appendChild(h('div.hd-nextline', null, h('span', { text: 'The last wave is on the road.' })));
     if (!f.moved) el.appendChild(h('div.hd-hint.tiny', { text: 'Tap a hero on the wall, then a place, to move them. Tap a picture when it glows. Tap an enemy to aim at it.' }));
   }
@@ -812,6 +882,7 @@
       if (!b.over) {
         f.acc += dt * f.speed; var n = 0;
         while (f.acc >= STEP && n < 10 && !b.over) { b.step(STEP); f.acc -= STEP; n++; handle(f); }
+        if (b.offer && !f.offerOpen && !f.paused && !f.ended) offerSkill(f);
         if (n >= 10) f.acc = 0;
         f.clock = b.t + (b.over ? 0 : f.acc);
       } else f.clock += dt * f.speed;
@@ -861,18 +932,19 @@
     }
     /* the chosen hero: the stretch of road they guard from where they stand, or from the place under the finger */
     var who = f.drag && f.drag.moved ? b.heroes[f.drag.i] : f.sel >= 0 ? b.heroes[f.sel] : null, aim = -1;
-    if (f.drag && f.drag.moved) { var at = roadAt(f, f.drag.x, f.drag.y); if (onRoad(at)) aim = placeAt(at.s); }
+    if (f.drag && f.drag.moved) { var at = roadAt(f, f.drag.x, f.drag.y); if (onRoad(at)) aim = placeFor(at); }
     if (who) {
-      var home = aim >= 0 ? HD.places[aim] : who.home, col = f.heroInfo[who.i].accent || '#f4d684';
-      quad(ctx, f, 0, Math.min(1.1, who.wp.reach * (who.weapon === 'spear' && who.lvl >= 5 ? 1.5 : 1)), Math.max(-1.04, home - who.wp.wide), Math.min(1.04, home + who.wp.wide));
+      var home = aim >= 0 ? H.placeS(aim) : who.home, onTw = aim >= 0 ? aim >= NW : who.back, col = f.heroInfo[who.i].accent || '#f4d684';
+      quad(ctx, f, onTw ? HD.towerBlind : 0, Math.min(1.1, who.wp.reach * (who.weapon === 'spear' && who.lvl >= 5 ? 1.5 : 1)), onTw ? -1.04 : Math.max(-1.04, home - who.wide), onTw ? 1.04 : Math.min(1.04, home + who.wide));
       ctx.globalAlpha = 0.14 + 0.04 * Math.sin(f.real * 5); ctx.fillStyle = col; ctx.fill();
       ctx.globalAlpha = 0.75; ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.stroke(); ctx.globalAlpha = 1;
       if (who.role === 'defense') {
         a = P(f, 0, Math.max(-1.16, home - HD.guardWide)); c = P(f, 0, Math.min(1.16, home + HD.guardWide));
         ctx.strokeStyle = 'rgba(160,220,255,0.6)'; ctx.lineWidth = U * 0.12; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(c[0], c[1]); ctx.stroke();
       }
-      for (i = 0; i < HD.places.length; i++) {
-        p = P(f, HERO_D, HD.places[i]); ell(ctx, p[0], p[1], U * 0.3, U * 0.11);
+      for (i = 0; i < NP; i++) {
+        if (i >= NW && i !== who.place && !b.canMove(who.i, i)) continue;
+        p = P(f, i >= NW ? TOWER_D : HERO_D, H.placeS(i)); ell(ctx, p[0], p[1], U * 0.3, U * 0.11);
         if (i === aim) { ctx.fillStyle = 'rgba(244,214,132,0.35)'; ctx.fill(); }
         ctx.strokeStyle = i === aim ? '#fff3c4' : 'rgba(244,214,132,' + (0.6 + 0.3 * Math.sin(f.real * 6)) + ')'; ctx.lineWidth = i === aim ? 3 : 2; ctx.stroke();
       }
@@ -895,7 +967,7 @@
           ctx.strokeStyle = '#ffb38a'; ctx.lineWidth = 3; ctx.stroke();
         }
       }
-      var q = P(f, md - 0.13, ms), K = HD.kinds[wv.kind], text = K.name + (wv.n > 1 ? ' ×' + wv.n : '') + (left > 0.5 ? ' · ' + Math.ceil(left) + ' s' : '');
+      var q = P(f, md - 0.13, ms), K = HD.kinds[wv.kind], text = waveName(wv.kind, wv.n, wv.elite) + (left > 0.5 ? ' · ' + Math.ceil(left) + ' s' : '');
       ctx.globalAlpha = al; ctx.font = '700 13px "Alegreya Sans", system-ui, sans-serif';
       var tw = ctx.measureText(text).width / 2 + 5, tx = W.clamp(q[0], tw, Math.max(tw, f.w - tw));
       ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(0,0,0,0.9)'; ctx.strokeText(text, tx, q[1]);
@@ -924,10 +996,11 @@
     if (foe.slow > 0) { ell(ctx, x, y, Hp * 0.24, Hp * 0.08); ctx.fillStyle = 'rgba(150,222,255,0.42)'; ctx.fill(); }
     blit(ctx, sh, fr, x, y, sc, 1);
     if (t - foe.flashT < 0.09) { ctx.globalCompositeOperation = 'lighter'; blit(ctx, sh, fr, x, y, sc, 0.6); ctx.globalCompositeOperation = 'source-over'; }
-    if (foe.boss || foe.hp < foe.max * 0.85 || foe.uid === b.focus) {
-      bw = foe.boss ? Hp * 0.8 : Hp * 0.34;
-      ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(x - bw / 2 - 1, y - Hp - 7, bw + 2, foe.boss ? 6 : 4);
-      ctx.fillStyle = foe.boss ? '#e0503c' : foe.ward > 0 ? '#b088f0' : '#cf5a48'; ctx.fillRect(x - bw / 2, y - Hp - 6, bw * Math.max(0, foe.hp / foe.max), foe.boss ? 4 : 2);
+    if (foe.big || foe.hp < foe.max * 0.85 || foe.uid === b.focus) {
+      bw = foe.boss ? Hp * 0.8 : foe.elite ? Hp * 0.6 : Hp * 0.34;
+      ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(x - bw / 2 - 1, y - Hp - 7, bw + 2, foe.big ? 6 : 4);
+      ctx.fillStyle = foe.elite ? '#f0b040' : foe.boss ? '#e0503c' : foe.ward > 0 ? '#b088f0' : '#cf5a48'; ctx.fillRect(x - bw / 2, y - Hp - 6, bw * Math.max(0, foe.hp / foe.max), foe.big ? 4 : 2);
+      if (foe.elite) { ctx.font = '700 11px "Alegreya Sans", system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#f4d684'; ctx.fillText('ELITE', x, y - Hp - 10); }
     }
     if (foe.stun > 0) { ctx.fillStyle = '#ffe27a'; for (var j = 0; j < 3; j++) ctx.fillRect(x + Math.cos(f.real * 7 + j * 2.1) * Hp * 0.14 - 1.5, y - Hp - 12 + Math.sin(f.real * 7 + j * 2.1) * 2, 3, 3); }
     if (foe.uid === b.focus) { ctx.fillStyle = '#ff5a46'; ctx.beginPath(); ctx.moveTo(x - 6, y - Hp - 20); ctx.lineTo(x + 6, y - Hp - 20); ctx.lineTo(x, y - Hp - 11); ctx.closePath(); ctx.fill(); }
@@ -1080,7 +1153,7 @@
         h('div.grow', null,
           h('div.row.between', null, h('span.nm', { text: r.name }), h('span.small', null, h('b', { text: W.fmt(Math.round(r.total)) }), h('span.dim', { text: '  ' + Math.round(100 * r.total / Math.max(1, tot)) + '%' }))),
           UI.bar(r.total / top, r.hero ? '' : 'xp'),
-          h('div.tiny.dim', { text: r.sub + ' · ' + W.fmt(Math.round(r.dps)) + ' damage a second' }))));
+          h('div.tiny.dim', { text: r.sub + ' · ' + W.fmt(Math.round(r.dps)) + ' damage a second' + (r.got && r.got.length ? ' · learned ' + r.got.map(function (k) { return HD.skills[k].name; }).join(', ') : '') }))));
     });
     if (f.defs.frost) tb.appendChild(h('div.tiny.dim', { style: 'margin-top:4px', text: 'The Frost Rune slows instead of wounding, so it has no row here.' }));
     inner.appendChild(tb);

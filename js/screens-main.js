@@ -69,7 +69,10 @@
       p.appendChild(list);
     }
     p.appendChild(h('div.camp-tools', null, UI.btn('Guides', 'dark sm', function () { UI.go('guides', { back: { name: 'camp', label: 'Camp' } }); }, { icon: 'scroll' }), UI.btn('Testing tools', 'dark sm', function () { UI.go('testing'); }, { icon: 'cog' })));
-    p.appendChild(h('div.camp-note.tiny', { text: 'Test build ' + W.VERSION + '. Every name, number and picture is a stand-in.' }));
+    p.appendChild(h('div.camp-note.tiny', null, 'Test build ' + W.VERSION + '. Every name, number and picture is a stand-in. ',
+      h('button.linkbtn', { type: 'button', onclick: function () { UI.sfx('ui_open'); UI.patchNotes(); } }, 'What is new')));
+    /* the first time a build is opened, its patch notes come up once; a new player is not shown them */
+    if (S.d.settings.notesSeen !== W.VERSION) { var showNotes = !S.d.isNew; S.d.settings.notesSeen = W.VERSION; S.save(); if (showNotes) setTimeout(UI.patchNotes, 350); }
   } });
 
   /* ================= Campaign ================= */
@@ -329,6 +332,18 @@
       h('div.row.wrap', null, UI.btn('Get my save code', 'gold', codeBox, { icon: 'copy' }), UI.btn('Load a save code', 'dark', loadBox, { icon: 'paste' }))));
   } });
 
+  /* ================= Patch notes ================= */
+  UI.patchNotes = function () {
+    var body = h('div.notes');
+    D.patchNotes.forEach(function (n, i) {
+      body.appendChild(h('div.notes-build' + (i ? '' : '.new'), null,
+        h('div.row.between.wrap', null, h('b', { text: 'Build ' + n.v + (n.title ? ': ' + n.title : '') }), h('span.tiny.dim', { text: n.date })),
+        h('ul', null, n.items.map(function (t) { return h('li', { text: t }); }))));
+    });
+    body.appendChild(h('p.tiny.dim', { style: 'margin:10px 0 0', text: 'Older builds are not listed.' }));
+    UI.modal({ title: 'Patch notes', wide: true, cls: 'notes-modal', body: body });
+  };
+
   /* ================= Settings ================= */
   function slider(label, key) {
     var s = S.d.settings, input = h('input.range', { type: 'range', min: '0', max: '100', step: '5', value: String(Math.round(s[key] * 100)) });
@@ -352,6 +367,7 @@
       h('div.row.wrap', null,
         UI.btn('Profile and save code', 'dark sm', function () { UI.go('profile'); }, { icon: 'profile' }),
         UI.btn('Start over', 'red sm', function () { UI.confirm('Start over?', 'This wipes the game on this device: heroes, gear and progress. It cannot be undone.', 'Wipe it', function () { S.reset(); UI.applySound(); UI.go('camp'); UI.welcome(); }, true); }, { icon: 'trash' })),
+      UI.btn('Patch notes', 'dark sm', function () { UI.patchNotes(); }),
       h('p.tiny.dim', { style: 'margin:10px 0 0', text: 'War of Ages, test build ' + W.VERSION + '. A working title. Every name, number, picture and sound is a stand-in to be changed by play-testing.' })));
   } });
 })();

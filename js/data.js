@@ -358,6 +358,14 @@
     lvlDmg: 0.10, lvlSpeed: 0.02,                   /* each weapon level: +10% damage, 2% faster. A hero's weapon level is 1 plus their rank. */
     places: [-0.8, -0.4, 0, 0.4, 0.8],              /* the five places on the wall, across the road (-1 to 1); lane n runs up the road from place n */
     jitter: 0.12,                                   /* how far an enemy strays from the middle of its lane */
+    /* Three towers behind the wall: places 5, 6 and 7, counted on after the five places on the wall. A hero with a bow, a spell
+       or thrown axes may stand on one, and so may any Support hero. From a tower a hero aims down every lane, but not at what
+       stands right under the wall. Blades and spears do not strike from a tower. All of it is a stand-in. */
+    towers: [-0.5, 0, 0.5], towerFree: 1,           /* across the road; the middle tower is open from the start, the Towers building opens the other two */
+    towerBlind: 0.1,                                /* from a tower, nothing closer to the wall than this can be hit */
+    towerHelp: 1.3,                                 /* a Support hero on a tower helps this much more */
+    climb: 0.4,                                     /* seconds to go up to a tower or come down from one */
+    beside: 0.45,                                   /* how far along the wall a Support hero's help reaches: the places right next to theirs */
     spread: [[], [2], [1, 3], [0, 2, 4], [0, 1, 3, 4], [0, 1, 2, 3, 4]],   /* where 1 to 5 heroes stand until the player places them */
     walk: 1.0, settle: 0.2,                         /* how fast a hero walks along the wall, and the breath they take on arriving; they do not strike meanwhile */
     lean: 0.1,                                      /* how far a hero steps from their place towards what they fight */
@@ -393,24 +401,83 @@
     },
     heroWeapon: { ketil: 'spear', ylva: 'bow', torvald: 'spear', eira: 'spear', sigrid: 'blade', hallvard: 'blade', brand: 'blade', ulf: 'blade', runa: 'spell',
       hrafn: 'blade', astrid: 'spear', bjorn: 'blade', gudrun: 'spear', leif: 'axes', thyra: 'blade', njal: 'spell', svanhild: 'spell' },
-    /* What each role adds, and the special the player sets off by tapping the hero's picture. */
+    /* How a blade is used. A cleaver also strikes into the lanes beside their own; a duellist fights one enemy at a time and hits it much harder. */
+    styles: {
+      cleave: { name: 'Cleaver', wide: 0.6, lean: 0.3, text: 'Best against crowds: when their own lane is clear they strike into the lanes beside it.' },
+      duel: { name: 'Duellist', dmg: 1.45, pierce: [0, 0.25, 0.5], text: 'Best against elites and bosses: one enemy at a time, hit 45% harder.', perk3: 'Ignores a quarter of the armour.', perk5: 'Ignores half of the armour.' }
+    },
+    heroStyle: { sigrid: 'cleave', bjorn: 'cleave', thyra: 'cleave', ulf: 'duel', hrafn: 'duel', brand: 'duel', hallvard: 'duel' },
+    /* What each Support hero adds. Help for the others reaches the places right next to theirs. */
+    helps: {
+      mend: { name: 'Mends the gate', icon: 'heal', text: 'Mends the gate all through the fight.' },
+      haste: { name: 'Quickens', icon: 'song', amt: 0.15, text: 'The heroes at the places next to theirs strike 15% faster.' },
+      might: { name: 'Emboldens', icon: 'rally', amt: 0.15, text: 'The heroes at the places next to theirs hit 15% harder.' },
+      chill: { name: 'Slows', icon: 'curse', slow: 0.3, hold: 2, text: 'Their spells slow what they hit by 30% for 2 seconds (elites and bosses by half as much).' }
+    },
+    heroHelp: { eira: 'mend', gudrun: 'mend', hallvard: 'haste', njal: 'might', runa: 'chill' },
+    /* Every champion's ultimate, named after a skill of their own. The player sets it off by tapping the hero's picture when it
+       is charged. every is the seconds a full charge takes; dmg is in blows of the hero's Attack. reach and wide say where it
+       lands, measured from the hero's place (from a tower it covers every lane). All of it is a stand-in. */
+    ults: {
+      ketil: { kind: 'blast', id: 'blast', name: 'Axe Volley', icon: 'throw_axe', every: 60, dmg: 2, pierce: 0.7, reach: 0.62, wide: 0.6, text: 'An axe at every enemy within their reach, three lanes wide and over half way up the road.' },
+      ylva: { kind: 'rain', id: 'rain', name: 'Hail of Arrows', icon: 'volley', every: 60, dmg: 1.5, n: 12, reach: 1, wide: 1, text: 'Twelve arrows fall on the enemies they cover, archers and seers first.' },
+      torvald: { kind: 'hold', id: 'hold', name: 'Shield Wall', icon: 'guard', every: 55, dur: 6, cut: 0.75, text: 'The stretch of wall they stand at takes 75% less damage for 6 seconds.' },
+      eira: { kind: 'mend', id: 'mend', name: 'Hearth Smoke', icon: 'cleanse', every: 55, heal: 0.15, text: 'Restores 15% of the gate at once.' },
+      sigrid: { kind: 'blast', id: 'blast', name: 'Shield Bash', icon: 'bash', every: 60, dmg: 1.8, reach: 0.2, wide: 0.6, stun: 2.5, need: 3, text: 'Strikes and stuns everything at the wall in their lane and the lanes beside it.' },
+      hallvard: { kind: 'team', id: 'team', name: 'War Song', icon: 'roar', every: 65, dur: 8, haste: 0.5, text: 'Every hero strikes 50% faster for 8 seconds.' },
+      brand: { kind: 'team', id: 'hold', name: 'Temper Steel', icon: 'guard', every: 60, dur: 6, gate: 0.4, text: 'The whole gate takes 40% less damage for 6 seconds.' },
+      ulf: { kind: 'fury', id: 'fury', name: 'Blood Frenzy', icon: 'frenzy', every: 55, dur: 6, text: 'Strikes twice as fast for 6 seconds.' },
+      runa: { kind: 'team', id: 'team', name: 'Doom-Sight', icon: 'rune', every: 65, dur: 6, slow: 0.5, text: 'Every enemy on the road is slowed by half for 6 seconds (elites and bosses by a quarter).' },
+      hrafn: { kind: 'strike', id: 'strike', name: 'Jarl\'s Judgment', icon: 'execute', every: 60, dmg: 9, pierce: 1, reach: 0.25, wide: 0.6, mend: 0.05, text: 'One mighty blow on the strongest enemy near the wall, straight through armour. If it falls, 5% of the gate is restored.' },
+      astrid: { kind: 'blast', id: 'blast', name: 'Skewer', icon: 'execute', every: 55, dmg: 3, pierce: 0.8, reach: 1, wide: 0.2, need: 3, text: 'A thrust through every enemy in their lane, all the way up the road.' },
+      bjorn: { kind: 'strike', id: 'strike', name: 'Fell the Oak', icon: 'hammer', every: 60, dmg: 6, pierce: 0.5, reach: 0.2, wide: 0.6, stun: 4, text: 'A heavy blow on the strongest enemy at the wall near them, and a 4 second stun (2 on elites and bosses).' },
+      gudrun: { kind: 'shield', id: 'mend', name: 'Warding Charm', icon: 'rune', every: 60, dur: 8, amt: 0.12, text: 'A ward on the gate soaks up damage worth 12% of the gate for 8 seconds.' },
+      leif: { kind: 'blast', id: 'blast', name: 'Run Them Ragged', icon: 'volley', every: 60, dmg: 1.6, pierce: 0.7, reach: 0.7, wide: 0.6, push: 0.12, text: 'An axe at every enemy they cover, and each is knocked back up the road.' },
+      thyra: { kind: 'blast', id: 'blast', name: 'Whirl', icon: 'storm', every: 55, dmg: 1.5, reach: 0.2, wide: 0.6, times: 2, need: 3, text: 'Strikes everything at the wall in their lane and the lanes beside it, twice.' },
+      njal: { kind: 'team', id: 'team', name: 'Call the Thing', icon: 'rally', every: 65, dur: 8, might: 0.4, text: 'Every hero hits 40% harder for 8 seconds.' },
+      svanhild: { kind: 'blast', id: 'blast', name: 'Maelstrom', icon: 'storm', every: 70, dmg: 1.3, pierce: 0.5, reach: 1, wide: 9, stun: 1.5, chance: 0.35, need: 8, text: 'A storm strikes every enemy on the road; about one in three is stunned.' }
+    },
+    ultStart: [0.4, 0.7, 1],                        /* how full the ultimates are when a fight starts, by War horn level */
+    /* The skills offered when an elite or a boss falls. They last for that fight only. fight marks the ones that need a hero who
+       strikes; w is how much the side that plays itself likes each one. All of it is a stand-in. */
+    skills: {
+      heavy: { name: 'Heavy Blows', icon: 'strike', amt: 0.3, w: 3, fight: true, text: 'Hits 30% harder.' },
+      quick: { name: 'Quick Hands', icon: 'frenzy', amt: 0.25, w: 3, fight: true, text: 'Strikes 25% faster.' },
+      more: { name: 'One More', icon: 'cleave', w: 2.5, fight: true, text: { blade: 'Cuts one more enemy with each swing.', spear: 'Runs through one more enemy.', axes: 'The axe glances on to one more enemy.', bow: 'Looses one more arrow at a time.', spell: 'The circle is a quarter wider.' } },
+      keen: { name: 'Sharp Eye', icon: 'mark', amt: 0.2, w: 2, fight: true, text: '+20% critical chance.' },
+      breaker: { name: 'Armour Breaker', icon: 'execute', amt: 0.5, w: 2, fight: true, text: 'Blows ignore half of the armour.' },
+      reach: { name: 'Far Reach', icon: 'pierce', amt: 0.3, w: 1.5, fight: true, text: 'Reaches 30% further up the road.' },
+      frost: { name: 'Frostbite', icon: 'freeze', slow: 0.3, hold: 2, w: 1.5, fight: true, text: 'Blows slow what they hit by 30% for 2 seconds.' },
+      stagger: { name: 'Stagger', icon: 'bash', every: 5, stun: 1, w: 1.5, fight: true, text: 'Every fifth blow stuns for a second.' },
+      shove: { name: 'Shove', icon: 'hammer', push: 0.02, w: 1.2, fight: true, text: 'Blows push an enemy a step back. Not elites or bosses.' },
+      wind: { name: 'Second Wind', icon: 'roar', amt: 0.4, w: 1.6, text: 'Their ultimate comes back 40% faster.' },
+      brace: { name: 'Brace the Gate', icon: 'guard', amt: 0.2, w: 2.2, text: 'The stretch of wall they stand at takes 20% less damage.' },
+      salve: { name: 'Strong Salve', icon: 'heal', amt: 0.6, w: 2.2, text: 'Mends the gate 60% faster.' }
+    },
+    skillOrder: ['heavy', 'quick', 'more', 'keen', 'breaker', 'reach', 'frost', 'stagger', 'shove', 'wind', 'brace', 'salve'],
+    offer: { n: 2, hall: 1, tail: 6 },              /* champions offered a skill when an elite or a boss falls; one more with the Trophy hall; no offer with fewer enemies than tail left */
+    /* A stage is its wave list run three times over: three assaults, each bigger and tougher than the one before. An elite closes
+       each of the first two and a boss closes the last. All of it is a stand-in. */
+    acts: { n: 3, gap: 6, count: [0.85, 1, 1.15], grow: [1, 1.12, 1.25], name: ['First assault', 'Second assault', 'Last assault'] },
+    elite: { hp: 6, dmg: 1.8, size: 1.3, speed: 0.85, charge: 0.2 },   /* an elite against an ordinary one of its kind; charge is how far an elite's or a boss's fall pushes every ultimate on */
+    /* What each role adds. special is the ultimate of a hero who has none of their own in the list above. */
     roles: {
-      attack: { text: 'Deals the damage.', special: { id: 'fury', name: 'Fury', icon: 'frenzy', every: 26, dur: 6, text: 'Strikes twice as fast for 6 seconds.' } },
-      defense: { text: 'Makes the gate much stronger, and takes a bite out of every blow on the stretch of wall they stand at.', special: { id: 'hold', name: 'Hold Fast', icon: 'guard', every: 30, dur: 6, cut: 0.75, text: 'The stretch of wall they stand at takes 75% less damage for 6 seconds.' } },
-      support: { text: 'Mends the gate all through the fight.', special: { id: 'mend', name: 'Mend', icon: 'heal', every: 28, heal: 0.15, text: 'Restores 15% of the gate at once.' } }
+      attack: { text: 'Deals the damage.', special: { id: 'fury', kind: 'fury', name: 'Fury', icon: 'frenzy', every: 26, dur: 6, text: 'Strikes twice as fast for 6 seconds.' } },
+      defense: { text: 'Makes the gate much stronger, and takes a bite out of every blow on the stretch of wall they stand at.', special: { id: 'hold', kind: 'hold', name: 'Hold Fast', icon: 'guard', every: 30, dur: 6, cut: 0.75, text: 'The stretch of wall they stand at takes 75% less damage for 6 seconds.' } },
+      support: { text: 'Helps the others: mends the gate, quickens or emboldens the heroes next to them, or slows the horde.', special: { id: 'mend', kind: 'mend', name: 'Mend', icon: 'heal', every: 28, heal: 0.15, text: 'Restores 15% of the gate at once.' } }
     },
     /* The enemy kinds. look is the letter of the chapter's figure. hp, dmg and armor are in ref units;
        spd is the seconds it takes to walk the whole road; stand is where it stops (0 means at the wall). */
     kinds: {
-      walker: { name: 'Raiders', look: 'g', hp: 3.2, spd: 24, dmg: 0.42, every: 1.3, armor: 0, size: 1,
+      walker: { name: 'Raiders', one: 'Raider', look: 'g', hp: 3.2, spd: 24, dmg: 0.42, every: 1.3, armor: 0, size: 1,
         text: 'The bulk of the horde.', weak: 'Anything works. Blades cut them down at the wall.' },
-      runner: { name: 'Runners', look: 'g', hp: 1.3, spd: 11.5, dmg: 0.3, every: 1.0, armor: 0, size: 0.8,
+      runner: { name: 'Runners', one: 'Runner', look: 'g', hp: 1.3, spd: 11.5, dmg: 0.3, every: 1.0, armor: 0, size: 0.8,
         text: 'Fast and frail. They reach the gate before slow weapons are ready.', weak: 'Frost Rune, Spiked Ditch, bows and spells.' },
-      shield: { name: 'Shield-bearers', look: 't', hp: 6.5, spd: 36, dmg: 0.6, every: 1.6, armor: 0.75, size: 1.05,
+      shield: { name: 'Shield-bearers', one: 'Shield-bearer', look: 't', hp: 6.5, spd: 36, dmg: 0.6, every: 1.6, armor: 0.75, size: 1.05,
         text: 'Their armour turns light hits aside.', weak: 'Fire Pots, Javelins, thrown axes and spears.' },
-      archer: { name: 'Archers', look: 'a', hp: 1.8, spd: 22, dmg: 0.26, every: 1.8, armor: 0, size: 1, stand: 0.42,
+      archer: { name: 'Archers', one: 'Archer', look: 'a', hp: 1.8, spd: 22, dmg: 0.26, every: 1.8, armor: 0, size: 1, stand: 0.42,
         text: 'They stop out of reach of blades and shoot the gate.', weak: 'Bows, spells, thrown axes, Arrow Volley and Thunder.' },
-      seer: { name: 'Seers', look: 'c', hp: 2.6, spd: 28, dmg: 0.3, every: 1.5, armor: 0, size: 1, stand: 0.5, ward: 0.45, wardRange: 0.24,
+      seer: { name: 'Seers', one: 'Seer', look: 'c', hp: 2.6, spd: 28, dmg: 0.3, every: 1.5, armor: 0, size: 1, stand: 0.5, ward: 0.45, wardRange: 0.24,
         text: 'Enemies near a seer take much less damage.', weak: 'Tap the seer so your heroes aim at it. Thunder strikes seers first.' },
       champion: { name: 'Champion', look: 'B', hp: 26, spd: 40, dmg: 1.6, every: 2.0, armor: 0.35, size: 1.2, boss: true,
         text: 'One huge enemy that breaks gates. Slowing works at half strength.', weak: 'Javelins, thrown axes and your hardest hitters.' },
@@ -439,9 +506,12 @@
     builds: {
       posts: { name: 'Hero posts', icon: 'heroes', cost: [6, 10], text: ['A 4th hero stands at the gate.', 'A 5th hero stands at the gate.'] },
       crews: { name: 'Defence crews', icon: 'flag', cost: [5], text: ['A 3rd defence can be manned in each fight.'] },
-      gate: { name: 'Gate timbers', icon: 'shield', cost: [2, 3, 4], text: ['The gate is 15% stronger.', 'The gate is 30% stronger.', 'The gate is 45% stronger.'] }
+      gate: { name: 'Gate timbers', icon: 'shield', cost: [2, 3, 4], text: ['The gate is 15% stronger.', 'The gate is 30% stronger.', 'The gate is 45% stronger.'] },
+      towers: { name: 'Towers', icon: 'arrow', cost: [4], text: ['The two side towers open: three places behind the wall instead of one.'] },
+      hall: { name: 'Trophy hall', icon: 'rally', cost: [6], text: ['When an elite or a boss falls, three champions are offered a new skill instead of two.'] },
+      horn: { name: 'War horn', icon: 'roar', cost: [3, 5], text: ['Ultimates start every fight 70% charged instead of 40%.', 'Ultimates start every fight fully charged.'] }
     },
-    buildOrder: ['posts', 'crews', 'gate'],
+    buildOrder: ['posts', 'crews', 'gate', 'towers', 'hall', 'horn'],
     baseHeroes: 3, baseDefs: 2,
     /* The level the horde comes at. 'off': the stage's own level, so the mode checks the levels and gear earned in the Campaign.
        ('top', the level of the strongest hero at the gate, and 'up', never under the stage's level, were tried in build 0.5.0.) */
@@ -451,41 +521,85 @@
        gear and champ are what the stage asks of the heroes, shown on the set-up screen: gear is how much their gear adds to
        their numbers (percent), champ is how far rarity and rank lift them over plain Rare heroes (percent). A stage is tuned
        so that having one of levels, gear and champions loses and having two wins (tools/horde-sim.js checks).
-       waves: [second, kind, how many, over how many seconds, side]. tough scales enemy health and (less) their damage. */
+       waves: [second, kind, how many, over how many seconds, side] is one assault; D.hordeStage runs it three times over
+       (see acts above). elites are the two kinds whose elite closes the first and the second assault. A champion or a warlord
+       in the list comes only in the last assault; a stage with neither gets a champion to close it.
+       tough scales enemy health and (less) their damage. */
     stages: [
-      { name: 'The First Night', chapter: 1, lvl: 12, gear: 30, champ: 10, tough: 1.83,
+      { name: 'The First Night', elites: ['walker', 'walker'], chapter: 1, lvl: 12, gear: 30, champ: 10, tough: 0.94,
         waves: [[2, 'walker', 9, 5, 'C'], [11, 'walker', 12, 6, 'L'], [21, 'walker', 15, 7, 'R'], [33, 'walker', 18, 7, 'F'], [45, 'walker', 21, 8, 'C'], [57, 'walker', 24, 7, 'A']] },
-      { name: 'Runners on the Ice', chapter: 1, lvl: 15, gear: 33, champ: 10, tough: 2.06,
+      { name: 'Runners on the Ice', elites: ['runner', 'walker'], chapter: 1, lvl: 15, gear: 33, champ: 10, tough: 1.07,
         waves: [[2, 'walker', 12, 5, 'C'], [9, 'runner', 15, 4, 'R'], [18, 'walker', 15, 6, 'L'], [24, 'runner', 21, 5, 'L'], [34, 'walker', 18, 7, 'R'], [40, 'runner', 24, 6, 'F'], [52, 'walker', 18, 7, 'C'], [56, 'runner', 30, 7, 'A'], [66, 'walker', 18, 6, 'F']] },
-      { name: 'The Shield Line', chapter: 1, lvl: 18, gear: 36, champ: 11, tough: 1.33,
+      { name: 'The Shield Line', elites: ['walker', 'shield'], chapter: 1, lvl: 18, gear: 36, champ: 11, tough: 0.68,
         waves: [[2, 'walker', 12, 5, 'A'], [8, 'shield', 4, 3, 'C'], [18, 'walker', 18, 7, 'L'], [24, 'shield', 6, 4, 'R'], [36, 'walker', 18, 7, 'R'], [40, 'shield', 8, 5, 'L'], [54, 'shield', 10, 6, 'C'], [58, 'walker', 24, 9, 'F'], [70, 'shield', 6, 3, 'F']] },
-      { name: 'Arrows in the Whiteout', chapter: 1, lvl: 21, gear: 40, champ: 12, tough: 1.46,
+      { name: 'Arrows in the Whiteout', elites: ['archer', 'shield'], chapter: 1, lvl: 21, gear: 40, champ: 12, tough: 0.76,
         waves: [[2, 'walker', 15, 5, 'C'], [8, 'archer', 4, 3, 'L'], [18, 'walker', 18, 7, 'R'], [22, 'archer', 6, 4, 'R'], [32, 'runner', 18, 4, 'L'], [38, 'walker', 18, 7, 'C'], [44, 'archer', 8, 5, 'F'], [56, 'shield', 6, 4, 'C'], [60, 'walker', 24, 9, 'A'], [66, 'archer', 9, 6, 'C'], [76, 'runner', 24, 5, 'F']] },
-      { name: 'The Helmsman\'s Host', chapter: 1, lvl: 24, gear: 44, champ: 13, tough: 1.71,
+      { name: 'The Helmsman\'s Host', elites: ['shield', 'archer'], chapter: 1, lvl: 24, gear: 44, champ: 13, tough: 0.91,
         waves: [[2, 'walker', 18, 6, 'A'], [10, 'runner', 18, 4, 'L'], [18, 'shield', 6, 4, 'R'], [26, 'walker', 21, 7, 'C'], [30, 'archer', 6, 4, 'L'], [42, 'walker', 24, 9, 'F'], [48, 'champion', 1, 0, 'C'], [52, 'runner', 24, 6, 'R'], [62, 'shield', 8, 5, 'L'], [70, 'walker', 24, 9, 'A'], [78, 'archer', 6, 4, 'R']] },
-      { name: 'The Tide Comes In', chapter: 2, lvl: 27, gear: 48, champ: 14, tough: 2.16,
+      { name: 'The Tide Comes In', elites: ['runner', 'shield'], chapter: 2, lvl: 27, gear: 48, champ: 14, tough: 1.13,
         waves: [[2, 'runner', 24, 5, 'C'], [10, 'walker', 18, 6, 'L'], [16, 'shield', 6, 3, 'R'], [24, 'runner', 36, 7, 'F'], [34, 'shield', 8, 4, 'C'], [40, 'walker', 24, 9, 'R'], [48, 'runner', 42, 8, 'L'], [60, 'shield', 10, 6, 'F'], [66, 'walker', 24, 9, 'C'], [74, 'runner', 48, 9, 'A']] },
-      { name: 'Seers on the Quay', chapter: 2, lvl: 30, gear: 55, champ: 15, tough: 1.76,
+      { name: 'Seers on the Quay', elites: ['seer', 'shield'], chapter: 2, lvl: 30, gear: 55, champ: 15, tough: 0.99,
         waves: [[2, 'walker', 18, 6, 'C'], [6, 'seer', 1, 0, 'C'], [16, 'shield', 8, 4, 'L'], [20, 'seer', 1, 0, 'L'], [28, 'walker', 24, 9, 'R'], [32, 'archer', 8, 5, 'R'], [42, 'seer', 2, 3, 'F'], [46, 'shield', 10, 6, 'C'], [58, 'walker', 30, 11, 'A'], [62, 'runner', 30, 6, 'L'], [70, 'seer', 2, 3, 'C'], [74, 'archer', 9, 6, 'L'], [84, 'shield', 8, 4, 'R']] },
-      { name: 'The Drowned March', chapter: 2, lvl: 33, gear: 62, champ: 16, tough: 1.9,
+      { name: 'The Drowned March', elites: ['archer', 'seer'], chapter: 2, lvl: 33, gear: 62, champ: 16, tough: 1.20,
         waves: [[2, 'walker', 24, 7, 'A'], [8, 'archer', 8, 4, 'R'], [16, 'runner', 36, 7, 'L'], [24, 'shield', 10, 5, 'C'], [30, 'seer', 2, 2, 'C'], [38, 'walker', 30, 11, 'F'], [44, 'champion', 1, 0, 'L'], [50, 'archer', 9, 6, 'L'], [58, 'runner', 42, 8, 'R'], [66, 'shield', 12, 6, 'F'], [72, 'seer', 2, 2, 'F'], [80, 'walker', 36, 11, 'A'], [88, 'champion', 1, 0, 'R']] },
-      { name: 'Ash on the Wind', chapter: 3, lvl: 36, gear: 70, champ: 18, tough: 1.96,
+      { name: 'Ash on the Wind', elites: ['shield', 'seer'], chapter: 3, lvl: 36, gear: 70, champ: 18, tough: 1.07,
         waves: [[2, 'shield', 10, 5, 'C'], [6, 'seer', 2, 2, 'C'], [14, 'runner', 36, 7, 'F'], [22, 'walker', 30, 9, 'L'], [28, 'archer', 9, 5, 'R'], [36, 'champion', 1, 0, 'R'], [40, 'shield', 12, 6, 'L'], [46, 'seer', 2, 2, 'L'], [54, 'runner', 48, 9, 'A'], [62, 'walker', 36, 11, 'R'], [70, 'archer', 12, 6, 'F'], [76, 'champion', 1, 0, 'L'], [82, 'shield', 12, 6, 'C'], [90, 'runner', 42, 7, 'F']] },
-      { name: 'The Uncrowned Host', chapter: 3, lvl: 39, gear: 80, champ: 20, tough: 2.05,
+      { name: 'The Uncrowned Host', elites: ['archer', 'shield'], chapter: 3, lvl: 39, gear: 80, champ: 20, tough: 1.34,
         waves: [[2, 'walker', 30, 9, 'A'], [6, 'archer', 9, 5, 'L'], [14, 'shield', 12, 6, 'R'], [20, 'seer', 2, 2, 'R'], [26, 'runner', 48, 9, 'F'], [36, 'champion', 1, 0, 'L'], [40, 'walker', 36, 11, 'C'], [46, 'archer', 12, 6, 'R'], [54, 'shield', 14, 7, 'L'], [58, 'seer', 3, 3, 'F'], [66, 'runner', 54, 9, 'A'], [76, 'warlord', 1, 0, 'C'], [80, 'walker', 36, 11, 'F'], [86, 'archer', 12, 6, 'C'], [94, 'shield', 12, 6, 'R'], [100, 'runner', 42, 7, 'L']] }
     ]
   };
   /* Experience for a win: a little over one level for a hero at that level. */
   D.hordeHeroXp = function (lvl) { return Math.round(1.2 * D.xpToNext(lvl)); };
+  /* A stage as it is played: three assaults made from its wave list. Each wave is [second, kind, how many, over how many
+     seconds, side, assault (0 to 2), 'elite' for an elite]. */
   D.hordeStage = function (n) {
-    var s = D.horde.stages[n - 1]; if (!s) return null;
-    var count = {}, total = 0, last = 0;
-    s.waves.forEach(function (w) { count[w[1]] = (count[w[1]] || 0) + w[2]; total += w[2]; last = Math.max(last, w[0] + w[3]); });
+    var HD = D.horde, s = HD.stages[n - 1]; if (!s) return null;
+    var A = HD.acts, len = 0, waves = [], starts = [], count = {}, total = 0, last = 0, elites = 0, hadBoss = false, endBoss = '', flip = { L: 'R', R: 'L' }, k;
+    s.waves.forEach(function (w) { len = Math.max(len, w[0] + w[3]); if (HD.kinds[w[1]].boss) hadBoss = true; });
+    for (k = 0; k < A.n; k++) (function (k) {
+      var t0 = k * (len + A.gap), lastAct = k === A.n - 1;
+      starts.push(t0);
+      s.waves.forEach(function (w) {
+        if (HD.kinds[w[1]].boss) { if (lastAct) { waves.push([t0 + w[0], w[1], w[2], w[3], w[4], k]); endBoss = w[1]; } return; }
+        waves.push([t0 + w[0], w[1], Math.max(1, Math.round(w[2] * A.count[k])), w[3], k % 2 ? (flip[w[4]] || w[4]) : w[4], k]);
+      });
+      if (!lastAct) waves.push([t0 + len + 1, (s.elites && s.elites[k]) || 'walker', 1, 0, 'C', k, 'elite']);
+      else if (!hadBoss) { waves.push([t0 + len + 1, 'champion', 1, 0, 'C', k]); endBoss = 'champion'; }
+    })(k);
+    waves.sort(function (a, b) { return a[0] - b[0]; });
+    waves.forEach(function (w) { if (w[6] === 'elite') elites++; else count[w[1]] = (count[w[1]] || 0) + w[2]; total += w[2]; last = Math.max(last, w[0] + w[3]); });
     return { n: n, key: 'd' + n, name: s.name, chapter: s.chapter, scene: D.chapters[s.chapter - 1].scene, types: D.chapters[s.chapter - 1].types, foe: D.chapters[s.chapter - 1].foe,
-      lvl: s.lvl, gear: s.gear || 0, champ: s.champ || 0, tough: s.tough, waves: s.waves, count: count, total: total, last: last,
-      kinds: D.horde.kindOrder.filter(function (k) { return count[k]; }), boss: !!(count.champion || count.warlord),
+      lvl: s.lvl, gear: s.gear || 0, champ: s.champ || 0, tough: s.tough, waves: waves, count: count, total: total, last: last,
+      acts: A.n, starts: starts, elites: elites, eliteKinds: (s.elites || []).slice(0, A.n - 1), endBoss: endBoss,
+      kinds: HD.kindOrder.filter(function (k) { return count[k]; }), boss: hadBoss,
       silver: 140 + 60 * n, heroXp: D.hordeHeroXp(s.lvl), xp: 20 + 6 * n };
   };
+
+  /* ---------- Patch notes: what changed in each build, newest first. Shown from the camp and from Settings. ---------- */
+  D.patchNotes = [
+    { v: '0.8.0', date: '6 Dec 2026', title: 'Horde Defense, second rework', items: [
+      'Stages are much longer. Each one now comes in three assaults, about four to six minutes in all, each bigger and tougher than the last.',
+      'An elite closes each of the first two assaults and a boss closes the last.',
+      'When an elite or a boss falls, the fight stops and you choose a new skill for one of two champions picked at random. It lasts for the rest of that fight.',
+      'Every champion has an ultimate of their own, named after one of their skills. It takes about a minute to charge. An elite\'s fall pushes every ultimate on.',
+      'Three towers stand behind the wall. Bows, spells, thrown axes and Support heroes can stand on one. From a tower a hero aims down every lane, but not right under the wall.',
+      'Sigrid, Bjorn and Thyra are cleavers: they also strike into the lanes beside their own. Ulf, Hrafn, Brand and Hallvard are duellists: one enemy at a time, hit much harder.',
+      'Support heroes now differ. Eira and Gudrun mend the gate. Hallvard quickens the heroes next to them, Njal makes them hit harder, and Runa\'s spells slow the horde.',
+      'Three new stronghold buildings: Towers, Trophy hall and War horn.',
+      'All ten stages were retuned for the new rules. Every number is a stand-in.',
+      'These patch notes.'] },
+    { v: '0.7.0', date: '6 Dec 2026', title: 'Learning the game', items: [
+      'After a Campaign fight the results say what went well and what to change, with a button that takes you there.',
+      'A Guides page, opened from Heroes: how to build a team, how to gear a hero, and a rating for every hero in each mode.',
+      'The buttons on the results screen stay in view however long the page is.'] },
+    { v: '0.6.1', date: '6 Dec 2026', title: 'Small fixes', items: [
+      'The cog opens Settings and the cog closes it.',
+      'Summoning charges rarity material for each hero.',
+      'Stage labels say "Enemies level", and the team screen shows your own levels beside it.',
+      'Gear: "Unequip all", and the bag can be narrowed and ordered.',
+      'Press and hold a hero (or right click) to open their page from the team screens.',
+      'After a Campaign fight: damage, damage taken, damage blocked and healing for each hero.'] }
+  ];
 
   /* ---------- Gear ---------- */
   D.slots = {

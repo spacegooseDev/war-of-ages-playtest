@@ -70,7 +70,10 @@
     for (var bk in hd.build) { var bd = bk.indexOf('def_') === 0 ? D.horde.defs[bk.slice(4)] : D.horde.builds[bk]; if (!bd) delete hd.build[bk]; else hd.build[bk] = W.clamp(Math.round(hd.build[bk]) || 0, 0, bd.cost.length); }
     for (var sk in hd.stages) { var hs = hd.stages[sk]; if (!hs || typeof hs !== 'object' || !D.horde.stages[sk - 1]) { delete hd.stages[sk]; continue; } hs.stars = W.clamp(Math.round(hs.stars) || 0, 0, 3); hs.clears = Math.max(0, Math.round(hs.clears) || 0); }
     hd.team = Array.isArray(hd.team) ? hd.team.filter(function (id) { return d.heroes[id]; }) : [];
-    if (hd.wall !== undefined && !(Array.isArray(hd.wall) && hd.wall.length === D.horde.places.length)) delete hd.wall;
+    /* who stands where: five places on the wall and three towers. A save from before the towers gains three empty places. */
+    var hwn = D.horde.places.length + D.horde.towers.length;
+    if (Array.isArray(hd.wall) && hd.wall.length === D.horde.places.length) while (hd.wall.length < hwn) hd.wall.push(null);
+    if (hd.wall !== undefined && !(Array.isArray(hd.wall) && hd.wall.length === hwn)) delete hd.wall;
     hd.defs = Array.isArray(hd.defs) ? hd.defs.filter(function (k) { return D.horde.defs[k]; }) : fh.defs;
     hd.bonus = Math.max(0, Math.round(hd.bonus) || 0); hd.auto = !!hd.auto; hd.speed = hd.speed === 2 ? 2 : 1;
     return d;
@@ -446,10 +449,16 @@
   S.hordeDefs = function () { var o = {}; HD.defOrder.forEach(function (k) { var l = S.hordeLevel('def_' + k); if (l) o[k] = l; }); return o; };
   /* Who stands at each of the wall's places, left to right: a hero's id or null. Never more heroes than the stronghold has posts for. */
   S.hordeWall = function () {
-    var d = S.d, hd = d.horde, n = S.hordePosts(), N = HD.places.length, wall = [], seen = {}, count = 0, i, id;
+    var d = S.d, hd = d.horde, n = S.hordePosts(), NWALL = HD.places.length, N = NWALL + HD.towers.length, wall = [], seen = {}, count = 0, late = [], tw = S.hordeLevel('towers'), i, id;
     for (i = 0; i < N; i++) wall.push(null);
     if (Array.isArray(hd.wall) && hd.wall.length === N) {
-      for (i = 0; i < N; i++) { id = hd.wall[i]; if (id && d.heroes[id] && !seen[id] && count < n) { wall[i] = id; seen[id] = 1; count++; } }
+      for (i = 0; i < N; i++) {
+        id = hd.wall[i]; if (!(id && d.heroes[id] && !seen[id] && count < n)) continue;
+        seen[id] = 1; count++;
+        /* a tower that is not built, or a hero who may not stand on one: they come down to the wall */
+        if (i >= NWALL && !(W.Horde.towerOpen(i, tw) && W.Horde.canStand(HD.heroWeapon[id] || 'blade', D.heroes[id].role, i))) late.push(id); else wall[i] = id;
+      }
+      late.forEach(function (id) { for (var k = 0; k < NWALL; k++) if (!wall[k]) { wall[k] = id; return; } });
     } else {
       /* nobody placed yet: the heroes of an older save, or the Campaign team, spread along the wall */
       var t = (hd.team && hd.team.length ? hd.team : d.team).filter(function (x, j, a) { return d.heroes[x] && a.indexOf(x) === j; }).slice(0, n), sp = HD.spread[t.length];
@@ -457,7 +466,7 @@
     }
     return wall;
   };
-  S.setHordeWall = function (wall) { S.d.horde.wall = wall.slice(0, HD.places.length); while (S.d.horde.wall.length < HD.places.length) S.d.horde.wall.push(null); S.d.horde.wall = S.hordeWall(); S.save(); };
+  S.setHordeWall = function (wall) { var N = HD.places.length + HD.towers.length; S.d.horde.wall = wall.slice(0, N); while (S.d.horde.wall.length < N) S.d.horde.wall.push(null); S.d.horde.wall = S.hordeWall(); S.save(); };
   S.hordeTeam = function () { return S.hordeWall().filter(function (id) { return !!id; }); };
   /* a list of heroes, spread along the wall (used by tests) */
   S.setHordeTeam = function (t) {
