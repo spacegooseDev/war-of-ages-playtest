@@ -117,7 +117,7 @@
 .hd-heroslot { display: flex; align-items: center; gap: 6px; align-self: flex-start; }
 .hd-ulttag { display: none; padding: 4px 10px 5px; border-radius: 9px; border: 1px solid var(--gold2); background: rgba(22,15,4,0.94); color: var(--gold2); font: inherit; font-size: 14px; font-weight: 700; line-height: 1.15; text-align: left; white-space: nowrap; cursor: pointer; box-shadow: 0 0 12px rgba(244,214,132,0.55); animation: pulse 1.1s infinite; }
 .hd-ulttag i { display: block; font-style: normal; font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; color: #fff3c4; }
-.hd-hero.ready + .hd-ulttag { display: block; }
+.hd-hero.ready ~ .hd-ulttag { display: block; } .hd-why.show + .hd-ulttag { display: none; }
 .hd-hero.ready::after { content: 'READY'; position: absolute; left: 0; right: 0; bottom: 0; font-size: 10px; font-weight: 800; letter-spacing: 0.05em; line-height: 13px; text-align: center; color: #2a1c05; background: linear-gradient(180deg, #f1d589, #c5923a); }
 .hd-hint.small { font-size: 13.5px; }
 /* 0.9.1: the skills learned in a fight stay in view, and a button lists them */
@@ -132,3 +132,25 @@
 .hd-chips { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 5px; }
 .hd-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 10px; font-size: 13px; line-height: 1.25; background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.12); }
 .hd-chip.good { color: #b9eaa4; border-color: rgba(140,230,130,0.4); } .hd-chip.warn { color: #ffb4a8; border-color: rgba(176,54,44,0.6); } .hd-chip.dim { color: var(--dim); }
+
+/* the skill a hero brings to the wall: the row before a fight, and the sheet of three cards */
+.hd-teamrow { display: flex; align-items: stretch; gap: 6px; padding: 0; border: 0; background: none; cursor: default; font-size: 15px; } .hd-teamrow:active { background: none; }
+.hd-tr-info { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; text-align: left; padding: 8px 10px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.04); color: inherit; font: inherit; line-height: 1.3; cursor: pointer; }
+.hd-tr-ult { flex: 0 0 42%; max-width: 240px; min-width: 0; display: flex; align-items: center; gap: 6px; text-align: left; padding: 6px 8px; border-radius: 9px; border: 1px solid rgba(244,214,132,0.45); background: rgba(244,214,132,0.07); color: var(--gold2); font: inherit; font-size: 13.5px; line-height: 1.2; cursor: pointer; }
+.hd-tr-ult > span { flex: 1 1 auto; min-width: 0; } .hd-tr-info:active, .hd-tr-ult:active { background: rgba(255,255,255,0.1); }
+.hd-tr-ult.need { border-color: var(--gold2); color: #fff3c4; box-shadow: 0 0 10px rgba(244,214,132,0.45); animation: pulse 1.2s infinite; }
+.hd-picks { display: grid; gap: 8px; } .hd-picks p { margin: 0; }
+.hd-pickcard { display: flex; align-items: flex-start; gap: 10px; width: 100%; text-align: left; padding: 10px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.04); color: inherit; font: inherit; font-size: 15px; line-height: 1.35; cursor: pointer; }
+.hd-pickcard:active { background: rgba(255,255,255,0.1); } .hd-pickcard.sel { border-color: var(--gold2); background: rgba(244,214,132,0.09); box-shadow: 0 0 10px rgba(244,214,132,0.3); }
+.hd-pickcard b { font-size: 16px; color: var(--gold2); } .hd-pickcard p { margin: 4px 0 0; }
+.hd-pick-tower { font-size: 14px; color: var(--dim); } .hd-pick-tower.here { color: #9fd8ea; }
+.hd-pick-good { font-size: 14px; } .hd-pick-good i { font-style: normal; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--gold2); }
+.hd-go-note { width: fit-content; max-width: 100%; margin: 0 auto 6px; padding: 4px 10px; border-radius: 8px; background: rgba(8,11,16,0.94); text-align: center; }
+/* in the fight: uses left on a hero's picture, a used-up picture, why a tap did nothing, and a ward on the gate */
+.hd-hero .uses { position: absolute; right: 2px; top: 2px; display: flex; gap: 1px; pointer-events: none; }
+.hd-hero .uses i { width: 6px; height: 6px; border-radius: 50%; background: rgba(4,6,9,0.9); border: 1px solid rgba(244,214,132,0.55); } .hd-hero .uses i.on { background: var(--gold2); border-color: #fff3c4; }
+@media (orientation: landscape) and (max-height: 620px), (min-width: 900px) and (max-height: 620px) { .hd-hero .uses { right: 1px; } .hd-hero .uses i { width: 5px; height: 5px; } }
+.hd-hero.spent { border-color: #3a3f47; } .hd-hero.spent img.face { filter: grayscale(1) brightness(0.55); } .hd-hero.spent .sp { opacity: 0.45; }
+.hd-hero.spent::after { content: 'USED UP'; position: absolute; left: 0; right: 0; bottom: 0; font-size: 9px; font-weight: 800; letter-spacing: 0.04em; line-height: 13px; text-align: center; color: #c9ced6; background: rgba(4,6,9,0.85); }
+.hd-why { display: none; padding: 4px 9px; border-radius: 8px; border: 1px solid #c9685c; background: rgba(40,10,8,0.95); color: #ffd0c8; font-size: 13.5px; font-weight: 700; white-space: nowrap; } .hd-why.show { display: block; }
+.hd-meter .track i.ward, .hd-meter.gate.mid .track i.ward, .hd-meter.gate.low .track i.ward { width: 0; bottom: auto; height: 5px; background: linear-gradient(180deg, #e6f8ff, #7fcdea); box-shadow: 0 0 6px rgba(127,230,255,0.9); }

@@ -240,3 +240,6 @@ select.pick { width: 100%; min-width: 0; padding: 7px 8px; border-radius: 7px; b
 .rn-more { display: flex; flex-wrap: wrap; gap: 1px 12px; padding: 0 0 5px 32px; font-size: 11.5px; line-height: 1.35; color: var(--dim); }
 .rn-more b { color: var(--bone); font-weight: 600; }
 .rn-more .rn-fell { color: #e58573; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; font-size: 10.5px; align-self: center; }
+
+.sk-wall { margin-top: 4px; color: #cfd6dc; } .sk-wall i { font-style: normal; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--gold2); }
+.sound-set { text-align: left; }

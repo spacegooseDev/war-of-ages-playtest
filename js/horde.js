@@ -11,7 +11,16 @@
   function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
   function mmss(t) { t = Math.max(0, Math.floor(t)); return Math.floor(t / 60) + ':' + ('0' + t % 60).slice(-2); }
   function weaponOf(id) { return HD.weapons[HD.heroWeapon[id] || 'blade']; }
-  function specOf(id) { return H.ultOf(id); }
+  /* the skill a hero brings to the wall: the one picked for them, or the ultimate from before there was a choice */
+  function specOf(id) { return H.pickOf(id, S.hordePick(id)); }
+  function usesNow() { return H.usesAt(S.hordeLevel('rune')); }
+  function canClimb(id) { return H.canStand(HD.heroWeapon[id] || 'blade', D.heroes[id].role, NW); }
+  function towerLine(u) { return u.tower ? 'From a tower: ' + u.tower.charAt(0).toLowerCase() + u.tower.slice(1) + (/[.!?]$/.test(u.tower) ? '' : '.') : ''; }
+  /* is one of a hero's buttons going now? With a look, only a button of that look. */
+  function lookOn(x, id) { for (var j = 0; j < x.btn.length; j++) if (x.btn[j].on > 0 && (!id || x.btn[j].u.id === id)) return true; return false; }
+  function fxLive(foe, key, t) { var l = foe.fx && foe.fx[key], i; if (!l) return false; for (i = 0; i < l.length; i++) if (l[i][1] > t) return true; return false; }
+  var FX_KEYS = ['mark', 'soft', 'sunder', 'bleed'], FX_SAY = { mark: ['Marked', '#f4d684'], soft: ['Weakened', '#9fd8ea'], sunder: ['Armour broken', '#d6dbe0'], bleed: ['Bleeding', '#ff8a7a'] };
+  var WHY = { uses: 'No uses left this stage', charge: 'Not charged yet', target: 'No enemy in reach', whole: 'The gate is whole', covered: 'One as strong is already up', nobody: 'No other ultimate to fill', tower: 'Cannot strike from a tower' };
   function waveName(kind, n, elite) { var K = HD.kinds[kind]; return elite ? 'Elite ' + (K.one || K.name) : K.name + (n > 1 ? ' ×' + n : ''); }
   /* may this hero stand at this place? '' if so, otherwise the reason in plain words */
   function whyNot(id, place) {
@@ -26,7 +35,7 @@
     return (st ? 'Fights at the wall with a blade. ' + st.name + ': ' + st.text + (sk === 'duel' ? ' Holds the lane they stand in.' : '') : wp.text + ' ' + wp.cover) + ' ' + (hp ? hp.text : HD.roles[d.role].text);
   }
   var HELP_SAY = { mend: 'Mends the gate', haste: 'Quickens the heroes beside them', might: 'Emboldens the heroes beside them', chill: 'Slows what their spells hit' };
-  var ULT_HOW = 'It fills up during the fight. When {n}\'s picture at the left of the screen glows gold and says READY, tap the picture to set it off. With Auto on, the heroes set them off themselves.';
+  var ULT_HOW = 'It fills up during the fight and can be set off {u} times in a stage. When {n}\'s picture at the left of the screen glows gold and says READY, tap the picture. With Auto on, the heroes set theirs off themselves, and keep them for the big moments.';
   /* what a hero does from one place, in a few words. strikes is false when they do not fight from there */
   function jobAt(id, place) {
     var wk = HD.heroWeapon[id] || 'blade', melee = H.melee(wk), tower = place >= NW, sk = H.styleOf(id), hk = H.helpOf(id), n = H.lanesFrom(wk, place, sk).length;
@@ -35,26 +44,42 @@
     return { strikes: !!fight, help: hk, text: (fight ? fight + '.' : 'Does not strike from a tower.') + (hk ? ' ' + HELP_SAY[hk] + (tower ? ', ' + Math.round((HD.towerHelp - 1) * 100) + '% more from a tower' : '') + '.' : '') };
   }
   function heroHelp(id, place) {
-    var d = D.heroes[id], wp = weaponOf(id), sp = specOf(id), jb = jobAt(id, place), m;
+    var d = D.heroes[id], wp = weaponOf(id), sp = specOf(id), jb = jobAt(id, place), picked = S.hordePick(id) >= 0, m;
     m = UI.modal({ title: d.name, cls: 'hd-helpmodal', body: h('div.hd-help', null,
       h('div.small.dim', { text: UI.roleName(d.role) + ' · ' + wp.name + ' ' + wlvl(id) }),
       h('div.hd-help-h', { text: place >= NW ? 'From this tower' : 'From this place on the wall' }), h('p' + (jb.strikes ? '' : '.idle'), { text: jb.text }),
       h('div.hd-help-h', { text: 'How they fight' }), h('p', { text: heroLine(id) }),
-      h('div.hd-help-h', { text: 'Ultimate' }),
-      h('div.hd-help-ult', null, h('span.hd-help-ic', null, UI.icon(sp.icon, 30)), h('div', null, h('b', { text: sp.name }), h('p', { text: sp.text }))),
-      h('p.dim', { text: ULT_HOW.replace('{n}', d.name) })),
-      actions: [UI.btn('Done', 'gold', function () { m.close(); })] });
+      h('div.hd-help-h', { text: picked ? 'Ultimate: the skill picked for the wall' : 'Ultimate: no skill picked yet' }),
+      picked ? h('div.hd-help-ult', null, h('span.hd-help-ic', null, UI.icon(sp.icon, 30)), h('div', null, h('b', { text: sp.name }), h('p', { text: sp.text }), place >= NW && sp.tower ? h('p.hd-pick-tower.here', { text: towerLine(sp) }) : null))
+        : h('p', { text: d.name + ' can bring one of three skills to the wall. Pick one before the fight.' }),
+      h('p.dim', { text: ULT_HOW.replace('{n}', d.name).replace('{u}', usesNow()) })),
+      actions: [UI.btn(picked ? 'Change skill' : 'Pick a skill', picked ? 'dark' : 'gold', function () { m.close(); skillSheet(id, place); }, { icon: 'swap' }), UI.btn('Done', picked ? 'gold' : 'dark', function () { m.close(); })] });
   }
   function wallHelp(posts) {
     var m, body = h('div.hd-help'), rows = [
       ['shield', 'Five places on the wall', 'A blade or a spear holds the lane it stands in. A bow, a spell or thrown axes shoot down the lanes near them.'],
-      ['guard', 'Three towers behind it', 'A bow, a spell or thrown axes aim down every lane from a tower, but cannot hit what stands right under the wall.'],
+      ['guard', 'Three towers behind it', 'A bow, a spell or thrown axes aim down every lane from a tower. Their ordinary shots cannot hit what stands right under the wall; their ultimate can.'],
       ['heal', 'Support heroes', 'They help ' + Math.round((HD.towerHelp - 1) * 100) + '% more from a tower. One with a blade or a spear does not strike from there: they only help.'],
       ['upgrade', 'Weapon levels', 'The number after a weapon is its level in this mode: 1 plus the hero\'s rank. Each level adds ' + Math.round(HD.lvlDmg * 100) + '% damage; levels 3 and 5 add a new trick.'],
-      ['crown', 'Ultimates', 'Every hero has one big move. It fills up during the fight. When a hero\'s picture glows gold and says READY, tap the picture.'],
+      ['crown', 'Ultimates', 'Each hero brings one of their three skills as their big move: you pick which before the fight. It fills up during the fight and can be set off ' + usesNow() + ' times in a stage. When a hero\'s picture glows gold and says READY, tap the picture.'],
       ['plus', 'Moving heroes', 'Tap a hero, then a place. Press and hold a hero (or right click) to open their page.' + (posts < HD.places.length ? ' Build Hero posts in the stronghold to bring a ' + (posts + 1) + 'th hero.' : '')]];
     rows.forEach(function (r) { body.appendChild(h('div.hd-help-row', null, h('span.hd-help-ic', null, UI.icon(r[0], 24)), h('div', null, h('b', { text: r[1] }), h('p', { text: r[2] })))); });
     m = UI.modal({ title: 'How the wall works', cls: 'hd-helpmodal', body: body, actions: [UI.btn('Done', 'gold', function () { m.close(); })] });
+  }
+  /* Pick the skill a hero brings to the wall: three cards, one tap. then: what follows a pick (the button under the page uses it to ask for the next hero). */
+  function skillSheet(id, place, then) {
+    var d = D.heroes[id], kit = H.kitOf(id), now = S.hordePick(id), climbs = canClimb(id), onTower = place >= NW, m, body = h('div.hd-picks');
+    body.appendChild(h('p.small.dim', { text: 'One of these is ' + d.name + '\'s ultimate in Horde Defense. It fills up during the fight and can be set off ' + usesNow() + ' times in a stage. You can change the pick before any fight.' }));
+    kit.forEach(function (u, k) {
+      body.appendChild(h('button.hd-pickcard' + (k === now ? '.sel' : ''), { type: 'button', onclick: function () { S.setHordePick(id, k); UI.sfx('equip'); m.close(); UI.refresh(); if (then) then(); } },
+        h('span.hd-help-ic', null, UI.icon(u.icon, 28)),
+        h('div.grow', null,
+          h('div.row.between', null, h('b', { text: u.name }), h('span.tag' + (k === now ? '.good-tag' : ''), { text: (k === now ? 'Picked · wait ' : 'Wait ') + u.every + ' s' })),
+          h('p', { text: u.text }),
+          climbs ? h('p.hd-pick-tower' + (onTower ? '.here' : ''), { text: towerLine(u) }) : null,
+          h('p.hd-pick-good', null, h('i', { text: 'Good for' }), ' ' + u.good))));
+    });
+    m = UI.modal({ title: d.name + ': pick a skill', cls: 'hd-helpmodal', body: body, actions: [UI.btn('Close', 'dark', function () { m.close(); })] });
   }
   function wlvl(id) { return H.weaponLevel(S.rank(id)); }
   /* the lanes a wave comes down: a boss keeps to one lane of its side */
@@ -272,15 +297,17 @@
     var tl = h('div.hd-teamlist');
     wall.forEach(function (id, place) {
       if (!id) return;
-      var d = D.heroes[id], wp = weaponOf(id), sp = specOf(id), jb = jobAt(id, place);
-      tl.appendChild(h('button.hd-teamrow', { type: 'button', onclick: function () { UI.sfx('ui_tap'); heroHelp(id, place); } },
-        h('span.hd-tr-ic', null, UI.icon(wp.icon, 22)),
-        h('span.hd-tr-main', null, h('b', { text: d.name }), h('span.dim', { text: ' · ' + wp.name + ' ' + wlvl(id) }), h('span.hd-tr-job' + (jb.strikes ? '' : '.idle'), { text: jb.text })),
-        h('span.hd-tr-ult', null, UI.icon(sp.icon, 18), h('span', null, h('i', { text: 'Ultimate' }), sp.name))));
+      var d = D.heroes[id], wp = weaponOf(id), sp = specOf(id), jb = jobAt(id, place), has = S.hordePick(id) >= 0;
+      tl.appendChild(h('div.hd-teamrow', null,
+        h('button.hd-tr-info', { type: 'button', onclick: function () { UI.sfx('ui_tap'); heroHelp(id, place); } },
+          h('span.hd-tr-ic', null, UI.icon(wp.icon, 22)),
+          h('span.hd-tr-main', null, h('b', { text: d.name }), h('span.dim', { text: ' · ' + wp.name + ' ' + wlvl(id) }), h('span.hd-tr-job' + (jb.strikes ? '' : '.idle'), { text: jb.text }))),
+        h('button.hd-tr-ult' + (has ? '' : '.need'), { type: 'button', title: 'Pick the skill ' + d.name + ' brings to the wall', onclick: function () { UI.sfx('ui_tap'); skillSheet(id, place); } },
+          UI.icon(has ? sp.icon : 'plus', 18), h('span', null, h('i', { text: has ? 'Skill · ' + sp.every + ' s wait' : 'No skill yet' }), has ? sp.name : 'Pick a skill'))));
     });
     tp.appendChild(tl);
     tp.appendChild(h('div.row.between.wrap.hd-wallmore', null,
-      h('span.small.dim', { text: team.length ? 'Tap a hero\'s row to read what they do from that place, and their ultimate.' : 'Put a hero on the wall to begin.' }),
+      h('span.small.dim', { text: team.length ? 'Tap a hero\'s name to read what they do from that place. Tap the gold box beside it to pick which of their three skills they bring.' : 'Put a hero on the wall to begin.' }),
       UI.btn('How the wall works', 'dark sm', function () { wallHelp(posts); }, { icon: 'scroll' })));
     var rest = S.ownedIds().filter(function (id) { return team.indexOf(id) < 0; }).sort(function (a, b) { return S.power(b) - S.power(a); });
     if (rest.length) {
@@ -340,8 +367,12 @@
     right.appendChild(dp);
     cols.appendChild(right);
     p.appendChild(cols);
+    /* a fight starts only when every hero on the wall has been given a skill; the button asks for them one after another */
+    var unp = S.hordeUnpicked();
+    function askNext() { var un = S.hordeUnpicked(); if (un.length) skillSheet(un[0], S.hordeWall().indexOf(un[0]), askNext); }
     p.appendChild(h('div.pre-go', null,
-      UI.btn('Hold the gate', 'gold big wide', function () { V.start(n); }, { icon: 'shield', iconSize: 26, off: !team.length, why: 'Put at least one hero on the wall.', sound: 'wave_start' })));
+      unp.length ? h('div.small.gold.hd-go-note', { text: plural(unp.length, 'hero', 'heroes') + ' on the wall still ' + (unp.length === 1 ? 'needs' : 'need') + ' a skill for this mode.' }) : null,
+      unp.length ? UI.btn('Pick skills', 'gold big wide', askNext, { icon: 'scroll', iconSize: 26 }) : UI.btn('Hold the gate', 'gold big wide', function () { V.start(n); }, { icon: 'shield', iconSize: 26, off: !team.length, why: 'Put at least one hero on the wall.', sound: 'wave_start' })));
   } });
 
   /* ================= The fight ================= */
@@ -667,8 +698,8 @@
         break;
       case 'special':
         x = b.heroes[e.i]; p = heroPos(f, x);
-        say(f, p[0], p[1] - U * 1.2, x.spec.name, e.id === 'hold' ? '#9fd8ea' : e.id === 'mend' ? '#a6d38c' : '#ffb070', 15);
-        banner(f, x.spec.name, x.name + '\'s ultimate');
+        say(f, p[0], p[1] - U * 1.2, e.name, e.id === 'hold' ? '#9fd8ea' : e.id === 'mend' ? '#a6d38c' : '#ffb070', 15);
+        banner(f, e.name, x.name + '\'s ultimate');
         if (!S.d.horde.ultTip && !f.ended && !f.paused) ultTip(f, e.i);
         sfx(f, e.id === 'mend' ? 'heal' : e.id === 'hold' ? 'block' : 'buff', { pitch: e.id === 'fury' ? 0.8 : 1 });
         x.upT = t;
@@ -713,6 +744,11 @@
         foe = f.by[e.uid]; if (!foe) break;
         p = P(f, foe.d, foe.s); say(f, p[0], p[1] - foeH(f, foe) - 8, HD.skills[e.key].name + '!', '#f4d684', 15);
         break;
+      case 'fx':      /* something a skill left on an enemy: say it once, not for every enemy a wide skill touched */
+        foe = f.by[e.uid]; if (!foe || f.real - (f.lastFx[e.key] || -9) < 0.5) break;
+        f.lastFx[e.key] = f.real; p = P(f, foe.d, foe.s);
+        say(f, p[0], p[1] - foeH(f, foe) - 8, FX_SAY[e.key][0], FX_SAY[e.key][1], 13);
+        break;
       case 'offer': offerSkill(f); break;
       case 'chosen':
         x = b.heroes[e.i]; p = heroPos(f, x);
@@ -736,11 +772,19 @@
   function ultTip(f, i) {
     var x = f.b.heroes[i], sp = x.spec;
     S.d.horde.ultTip = 1; S.save(); f.paused = true;
-    UI.unlocked([{ kind: 'Ultimate ready', name: sp.name, icon: sp.icon, text: x.name + '\'s big move: ' + sp.text + ' Tap ' + x.name + '\'s glowing picture at the left to set it off. Every hero has one, and it fills up again after each use.'
+    UI.unlocked([{ kind: 'Ultimate ready', name: sp.name, icon: sp.icon, text: x.name + '\'s big move: ' + sp.text + ' Tap ' + x.name + '\'s glowing picture at the left to set it off. Every hero has one. It fills up again after each use and can be set off ' + f.b.uses + ' times in a stage: the dots on the picture count what is left.'
       + (f.auto ? ' Auto is on, so the heroes set theirs off by themselves.' : '') }], function () { f.paused = false; });
   }
-  function useSpecial(f, i) { if (f.ended || f.loading || f.paused) return; if (!f.b.special(i)) UI.sfx('ui_error'); }
+  /* set off a hero's ultimate; when it cannot be, say why beside the picture */
+  function useSpecial(f, i) {
+    if (f.ended || f.loading || f.paused || f.b.special(i)) return;
+    var el = f.heroEls[i], w = el && WHY[f.b.why(i, 0)];
+    UI.sfx('ui_error'); if (!w) return;
+    el._why.textContent = w; el._why.classList.add('show'); clearTimeout(el._whyT);
+    el._whyT = setTimeout(function () { el._why.classList.remove('show'); }, 1700);
+  }
   function setAuto(f, on) {
+    if (on && !S.hordeAutoOpen()) { UI.sfx('ui_error'); UI.toast('Auto opens in Horde Defense once you have won a stage here by hand.', true); return; }
     f.auto = on; S.d.horde.auto = on; S.save(); UI.sfx('ui_tap');
     f.autoEl.className = 'btn sm bt-auto ' + (on ? 'gold' : 'dark'); f.b.auto = on ? 'near' : null;
   }
@@ -825,19 +869,19 @@
     f.paused = true; UI.sfx('ui_open');
     var b = f.b, body = h('div.hd-help'), m;
     b.heroes.forEach(function (x) {
-      var sp = x.spec, st = x.on > 0 ? 'going now' : x.charge >= 1 ? 'ready: tap the picture' : Math.round(x.charge * 100) + '% charged';
+      var sp = x.spec, q = x.btn[0], st = (q.on > 0 ? 'going now' : q.left <= 0 ? 'used up for this stage' : q.charge >= 1 ? 'ready: tap the picture' : Math.round(q.charge * 100) + '% charged') + (q.left > 0 ? ' · ' + plural(q.left, 'use', 'uses') + ' left' : '');
       body.appendChild(h('div.hd-book-hero', null, h('img.face', { src: UI.faceUrl(x.id), alt: '', draggable: 'false' }), h('div', null, h('b', { text: x.name }), h('span.dim', { text: ' · ' + x.wp.name + ' ' + x.lvl }))));
-      body.appendChild(h('div.hd-help-row', null, h('span.hd-help-ic', null, UI.icon(sp.icon, 22)), h('div', null, h('b', { text: 'Ultimate: ' + sp.name }), h('span.hd-book-st', { text: st }), h('p', { text: sp.text }))));
+      body.appendChild(h('div.hd-help-row', null, h('span.hd-help-ic', null, UI.icon(sp.icon, 22)), h('div', null, h('b', { text: 'Ultimate: ' + sp.name }), h('span.hd-book-st', { text: st }), h('p', { text: sp.text + (x.back && sp.tower ? ' ' + towerLine(sp) : '') }))));
       x.got.forEach(function (k) { var sk = HD.skills[k]; body.appendChild(h('div.hd-help-row', null, h('span.hd-help-ic.sk', null, UI.icon(sk.icon, 22)), h('div', null, h('b', { text: 'New skill: ' + sk.name }), h('p', { text: H.skillText(k, x.weapon) })))); });
       if (!x.got.length) body.appendChild(h('p.dim.small', { text: 'No new skill yet in this fight.' }));
     });
-    body.appendChild(h('p.dim.small', { style: 'margin-top:10px', text: 'A new skill is offered when an elite or a boss falls. It lasts for the rest of this fight. An ultimate fills up by itself: tap the hero\'s picture when it says READY.' }));
+    body.appendChild(h('p.dim.small', { style: 'margin-top:10px', text: 'A new skill is offered when an elite or a boss falls. It lasts for the rest of this fight. An ultimate fills up by itself: tap the hero\'s picture when it says READY. Each can be set off ' + b.uses + ' times in a stage. Dots beside an enemy: gold, it is marked and takes more damage; blue, it is weakened and hits the gate softer; grey, its armour is broken; red, it is bleeding.' }));
     m = UI.modal({ title: 'Ultimates and skills', cls: 'hd-helpmodal', onclose: function () { f.paused = false; }, body: body, actions: [UI.btn('Back to the fight', 'gold', function () { m.close(); })] });
   }
   function pause(f) {
     if (f.ended || f.done) return;
     f.paused = true; UI.sfx('ui_open');
-    var m = UI.modal({ title: 'Paused', onclose: function () { f.paused = false; }, body: h('p.small.dim', { style: 'text-align:center', text: 'Leaving now counts as nothing: no rewards and no penalty.' }), actions: [
+    var m = UI.modal({ title: 'Paused', onclose: function () { f.paused = false; }, body: h('div', null, UI.soundPanel(), h('p.small.dim', { style: 'text-align:center;margin:10px 0 0', text: 'Leaving now counts as nothing: no rewards and no penalty.' })), actions: [
       UI.btn('Leave the fight', 'red', function () { m.close(); var n = f.n; stop(); UI.go('hordeprep', { n: n }); }),
       UI.btn('Win now (testing)', 'dark', function () { m.close(); testWin(f); }),
       UI.btn('Keep fighting', 'gold', function () { m.close(); })] });
@@ -862,32 +906,33 @@
     var st = D.hordeStage(n), wall = S.hordeWall(), team = wall.filter(function (id) { return !!id; }), all = S.hordeDefs(), defs = {};
     st.heroXp = xpFor(st, team);
     S.hordeManned().forEach(function (k) { defs[k] = all[k]; });
-    var f = cur = { n: n, st: st, team: team, defs: defs, dead: false, ended: false, done: false, paused: false, loading: true, speed: W.clamp(S.d.horde.speed || 1, 1, 3), auto: !!S.d.horde.auto,
+    var f = cur = { n: n, st: st, team: team, defs: defs, dead: false, ended: false, done: false, paused: false, loading: true, speed: W.clamp(S.d.horde.speed || 1, 1, 3), auto: !!S.d.horde.auto && S.hordeAutoOpen(), lastFx: {},
       clock: 0, real: 0, last: 0, acc: 0, w: 0, h: 0, U: 80, by: {}, corpses: [], fx: [], texts: [], list: [], timers: [], sheets: {}, imgs: {}, lastSfx: {}, bosses: 0,
-      shakeAt: -9, shakeAmp: 4, endAt: 0, gateHit: -9, flashAt: -9, hudNext: '', sel: -1, drag: null, moved: false, warns: [], struck: [0, 0, 0, 0, 0], hudGate: -1, hudLeft: -1, hudSec: -1 };
-    f.b = H.create({ stage: st, heroes: team.map(function (id) { return H.heroSpec(id, S.stats(id), S.level(id), S.rank(id), wall.indexOf(id)); }), defs: defs, gate: S.hordeLevel('gate'),
+      shakeAt: -9, shakeAmp: 4, endAt: 0, gateHit: -9, flashAt: -9, hudNext: '', sel: -1, drag: null, moved: false, warns: [], struck: [0, 0, 0, 0, 0], hudGate: -1, hudLeft: -1, hudSec: -1, hudWard: -1 };
+    f.b = H.create({ stage: st, heroes: team.map(function (id) { return H.heroSpec(id, S.stats(id), S.level(id), S.rank(id), wall.indexOf(id), S.hordePick(id) < 0 ? undefined : S.hordePick(id)); }), defs: defs, gate: S.hordeLevel('gate'),
       seed: ((Date.now() & 0xfffffff) ^ Math.floor(Math.random() * 1e9)) >>> 0, auto: f.auto ? 'near' : null,
-      towers: S.hordeLevel('towers'), hall: S.hordeLevel('hall'), horn: S.hordeLevel('horn'), pick: 'ask' });
+      towers: S.hordeLevel('towers'), hall: S.hordeLevel('hall'), horn: S.hordeLevel('horn'), rune: S.hordeLevel('rune'), pick: 'ask' });
     f.heroInfo = team.map(function (id) { try { return W.Units.info(id); } catch (e) { return { attackKind: 'melee', accent: '#d7a440', heightScale: 1 }; } });
     f.canvas = h('canvas.hd-canvas');
     f.clockEl = h('span', { text: '0:00' });
-    f.gateFill = h('i'); f.gateNum = h('b', { text: '100%' });
-    f.gateEl = h('div.hd-meter.gate', { title: 'The gate' }, UI.icon('shield', 18), h('div.track', null, f.gateFill), f.gateNum);
+    f.gateFill = h('i'); f.wardFill = h('i.ward'); f.gateNum = h('b', { text: '100%' });
+    f.gateEl = h('div.hd-meter.gate', { title: 'The gate' }, UI.icon('shield', 18), h('div.track', null, f.gateFill, f.wardFill), f.gateNum);
     f.leftFill = h('i'); f.leftNum = h('b', { text: String(st.total) });
     f.speedEl = h('button.btn.dark.sm.bt-speed', { type: 'button', onclick: function () {
       f.speed = f.speed >= 3 ? 1 : f.speed + 1; S.d.horde.speed = f.speed; S.save(); UI.sfx('ui_tap'); f.speedEl.lastChild.textContent = f.speed + '×'; } }, UI.icon('speed', 18), h('span', { text: f.speed + '×' }));
-    f.autoEl = h('button.btn.sm.bt-auto.' + (f.auto ? 'gold' : 'dark'), { type: 'button', onclick: function () { setAuto(f, !f.auto); } }, UI.icon('auto', 18), h('span', { text: 'Auto' }));
+    f.autoEl = h('button.btn.sm.bt-auto.' + (f.auto ? 'gold' : 'dark') + (S.hordeAutoOpen() ? '' : '.off'), { type: 'button', onclick: function () { setAuto(f, !f.auto); } }, UI.icon(S.hordeAutoOpen() ? 'auto' : 'lock', 18), h('span', { text: 'Auto' }));
     f.topEl = h('div.hd-top', null,
       h('button.btn.dark.iconbtn', { type: 'button', onclick: function () { pause(f); } }, UI.icon('pause', 18)),
       h('div.grow.bt-title', null, h('div.bt-wave', { text: st.name }), h('div.tiny.dim', null, 'Horde Defense · ', f.clockEl)),
       h('div.hd-meters', null, f.gateEl, h('div.hd-meter.foes', { title: 'Enemies left' }, UI.icon('skull', 18), h('div.track', null, f.leftFill), f.leftNum)),
       f.speedEl, f.autoEl);
     f.heroEls = f.b.heroes.map(function (x, i) {
-      var sp = x.spec, fill = h('i.fill'), lv = h('span.lv' + (x.lvl >= HD.maxHeroLvl ? '.max' : ''), { text: String(x.lvl) });
+      var sp = x.spec, fill = h('i.fill'), lv = h('span.lv' + (x.lvl >= HD.maxHeroLvl ? '.max' : ''), { text: String(x.lvl) }), uses = h('span.uses'), q;
+      for (q = 0; q < f.b.uses; q++) uses.appendChild(h('i'));      /* one dot for each time the ultimate can still be set off */
       var el = h('button.hd-hero', { type: 'button', title: x.name + ', ' + x.wp.name + ' ' + x.lvl + ': ' + sp.name + '. ' + sp.text, onclick: function () { useSpecial(f, i); } },
-        h('img.face', { src: UI.faceUrl(x.id), alt: '', draggable: 'false' }), fill, lv, h('span.sp', null, UI.icon(sp.icon, 16)), h('span.key', { text: String(i + 1) }));
-      el._fill = fill; el._c = -1; el._st = '-'; el._sel = false;
-      el._slot = h('div.hd-heroslot', null, el, h('button.hd-ulttag', { type: 'button', onclick: function () { useSpecial(f, i); } }, h('i', { text: 'Ultimate ready: tap' }), sp.name), el._sk = h('div.hd-sk'));
+        h('img.face', { src: UI.faceUrl(x.id), alt: '', draggable: 'false' }), fill, lv, uses, h('span.sp', null, UI.icon(sp.icon, 16)), h('span.key', { text: String(i + 1) }));
+      el._fill = fill; el._c = -1; el._st = '-'; el._sel = false; el._uses = uses; el._left = -1;
+      el._slot = h('div.hd-heroslot', null, el, el._why = h('div.hd-why'), h('button.hd-ulttag', { type: 'button', onclick: function () { useSpecial(f, i); } }, h('i', { text: 'Ultimate ready: tap' }), sp.name), el._sk = h('div.hd-sk'));
       return el;
     });
     f.defEls = f.b.defList.map(function (x) {
@@ -902,7 +947,7 @@
     f.canvas.addEventListener('pointerdown', onDown); f.canvas.addEventListener('pointermove', onMove);
     f.canvas.addEventListener('pointerup', onUp); f.canvas.addEventListener('pointercancel', onCancel);
     f.onKey = function (ev) {
-      if (cur !== f || f.ended) return;
+      if (cur !== f || f.ended || f.paused) return;      /* a pause screen is open: the keys are for its sliders and buttons */
       var k = ev.key, hs = f.b.heroes;
       if (k >= '1' && k <= '5') useSpecial(f, +k - 1);
       else if (k === 'Tab') {   /* the next hero along the wall */
@@ -934,8 +979,9 @@
     if (!f.moved) el.appendChild(h('div.hd-hint.small', { text: 'Move: tap a hero on the wall, then a place. Aim: tap an enemy. Ultimate: tap a picture at the left when it says READY.' }));
   }
   function hud(f) {
-    var b = f.b, g = b.gate, gp = Math.max(0, g.hp / g.max), gs = Math.round(gp * 200), i, x, el, c, st;
+    var b = f.b, g = b.gate, gp = Math.max(0, g.hp / g.max), gs = Math.round(gp * 200), i, j, x, el, c, st, q, wd;
     if (gs !== f.hudGate) { f.hudGate = gs; f.gateFill.style.width = (gs / 2) + '%'; f.gateNum.textContent = Math.ceil(gp * 100) + '%'; f.gateEl.className = 'hd-meter gate' + (gp < HD.stars[1] ? ' low' : gp < HD.stars[0] ? ' mid' : ''); }
+    wd = Math.round(Math.min(1, b.wardLeft()) * 200); if (wd !== f.hudWard) { f.hudWard = wd; f.wardFill.style.width = (wd / 2) + '%'; }      /* a ward on the gate, as a pale strip over the bar */
     var left = b.left(); if (left !== f.hudLeft) { f.hudLeft = left; f.leftFill.style.width = (100 * left / Math.max(1, b.total)) + '%'; f.leftNum.textContent = left; }
     var sec = Math.floor(b.t); if (sec !== f.hudSec) {
       f.hudSec = sec; f.clockEl.textContent = mmss(sec);
@@ -946,7 +992,9 @@
     }
     for (i = 0; i < b.heroes.length; i++) {
       x = b.heroes[i]; el = f.heroEls[i];
-      c = x.on > 0 ? Math.round(100 * x.on / x.spec.dur) : Math.round(x.charge * 50) * 2; st = x.on > 0 ? 'on' : x.charge >= 1 ? 'ready' : '';
+      q = x.btn[0];
+      c = q.on > 0 ? Math.round(100 * q.on / (q.u.dur || q.u.over || 1)) : q.left > 0 ? Math.round(q.charge * 50) * 2 : 0; st = q.on > 0 ? 'on' : q.left <= 0 ? 'spent' : q.charge >= 1 ? 'ready' : '';
+      if (q.left !== el._left) { el._left = q.left; for (j = 0; j < el._uses.childNodes.length; j++) el._uses.childNodes[j].className = j < q.left ? 'on' : ''; }
       if (c !== el._c) { el._c = c; el._fill.style.height = c + '%'; }
       if (st === 'ready' && el._st !== 'ready' && !S.d.horde.ultTip && !f.ended && !f.loading && !f.paused) ultTip(f, i);
       if (st !== el._st || (f.sel === i) !== el._sel) { el._st = st; el._sel = f.sel === i; el.className = 'hd-hero' + (st ? ' ' + st : '') + (el._sel ? ' sel' : ''); }
@@ -1008,7 +1056,7 @@
     var gh = t - f.gateHit, x;
     if (gh >= 0 && gh < 0.2) { a = P(f, 0, -1.16); c = P(f, 0, 1.16); ctx.strokeStyle = 'rgba(255,80,60,' + (0.3 * (1 - gh / 0.2)) + ')'; ctx.lineWidth = U * 0.3; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(c[0], c[1]); ctx.stroke(); }
     for (i = 0; i < b.heroes.length; i++) {
-      x = b.heroes[i]; if (!(x.on > 0 && x.spec.id === 'hold')) continue;
+      x = b.heroes[i]; if (!lookOn(x, 'hold')) continue;
       a = P(f, 0, Math.max(-1.16, x.s - HD.guardWide)); c = P(f, 0, Math.min(1.16, x.s + HD.guardWide));
       ctx.strokeStyle = 'rgba(120,205,255,' + (0.36 + 0.12 * Math.sin(f.real * 8)) + ')'; ctx.lineWidth = U * 0.34; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(c[0], c[1]); ctx.stroke();
     }
@@ -1102,6 +1150,13 @@
       if (foe.elite) { ctx.font = '700 11px "Alegreya Sans", system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#f4d684'; ctx.fillText('ELITE', x, y - Hp - 10); }
     }
     if (foe.stun > 0) { ctx.fillStyle = '#ffe27a'; for (var j = 0; j < 3; j++) ctx.fillRect(x + Math.cos(f.real * 7 + j * 2.1) * Hp * 0.14 - 1.5, y - Hp - 12 + Math.sin(f.real * 7 + j * 2.1) * 2, 3, 3); }
+    if (foe.fx || foe.bleed) {      /* a dot for each thing a skill has left on it, beside its health bar */
+      var mk = 0, mx = x + (foe.boss ? Hp * 0.4 : foe.elite ? Hp * 0.3 : Hp * 0.17) + 6, key;
+      for (var q = 0; q < FX_KEYS.length; q++) {
+        key = FX_KEYS[q]; if (key === 'bleed' ? !foe.bleed : !fxLive(foe, key, b.t)) continue;
+        ctx.beginPath(); ctx.arc(mx + mk * 8, y - Hp - 4, 3, 0, TAU); ctx.fillStyle = FX_SAY[key][1]; ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.lineWidth = 1; ctx.stroke(); mk++;
+      }
+    }
     if (foe.uid === b.focus) { ctx.fillStyle = '#ff5a46'; ctx.beginPath(); ctx.moveTo(x - 6, y - Hp - 20); ctx.lineTo(x + 6, y - Hp - 20); ctx.lineTo(x, y - Hp - 11); ctx.closePath(); ctx.fill(); }
   }
   function drawHero(ctx, f, x, px, py) {
@@ -1111,7 +1166,7 @@
     else if (e >= 0 && e < x.atkDur) { pose = f.heroInfo[x.i].attackKind === 'magic' ? 'cast' : 'attack'; pt = e / x.atkDur * tm(pose).dur; }
     if (f.sel === x.i || (f.drag && f.drag.moved && f.drag.i === x.i)) { ell(ctx, px, py, U * 0.34, U * 0.125); ctx.fillStyle = 'rgba(244,214,132,0.3)'; ctx.fill(); ctx.strokeStyle = '#fff3c4'; ctx.lineWidth = 2.5; ctx.stroke(); }
     if (x.haste > 0 || x.might > 0) { ell(ctx, px, py, U * 0.3, U * 0.11); ctx.strokeStyle = x.might > 0 ? 'rgba(255,170,90,0.8)' : 'rgba(255,230,140,0.8)'; ctx.lineWidth = 1.5; ctx.stroke(); }   /* helped by a Support hero beside them */
-    if (x.on > 0) { ell(ctx, px, py, U * 0.36, U * 0.13); ctx.fillStyle = x.spec.id === 'hold' ? 'rgba(120,205,255,0.5)' : 'rgba(255,150,60,0.5)'; ctx.fill(); }
+    if (lookOn(x)) { ell(ctx, px, py, U * 0.36, U * 0.13); ctx.fillStyle = lookOn(x, 'hold') ? 'rgba(120,205,255,0.5)' : 'rgba(255,150,60,0.5)'; ctx.fill(); }
     if (up >= 0 && up < 0.5) { ell(ctx, px, py, U * (0.2 + up * 1.1), U * (0.07 + up * 0.4)); ctx.strokeStyle = 'rgba(244,214,132,' + (1 - up / 0.5) + ')'; ctx.lineWidth = 3; ctx.stroke(); }
     W.Units.draw(ctx, x.id, { x: px, y: py, h: U * 1.06, facing: face, pose: pose, t: pt, time: f.real + x.i * 1.7 });
   }

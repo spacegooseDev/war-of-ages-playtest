@@ -3,12 +3,16 @@
   'use strict';
   var W = window.WOA, D = W.D, S = W.State, C = W.Calc, UI = W.UI, h = UI.h;
 
-  function skillRow(sk, passive) {
+  /* what one of a hero's three skills does in Horde Defense, once that mode is open */
+  function wallOf(id, k) { var kit = D.horde.kit[id]; return kit && kit[k] && S.hordeUnlocked() ? kit[k] : null; }
+  function skillRow(sk, passive, wall) {
     return h('div.skill-row', null,
       h('div.sk-ic' + (passive ? '.passive' : ''), null, UI.icon(passive ? 'rune' : sk.icon, 34)),
       h('div.grow', null,
         h('div.row.between', null, h('b', { text: sk.name }), h('span.tiny.dim', { text: passive ? 'Always on' : sk.cd ? 'Ready every ' + sk.cd + ' turns' : 'Basic attack' })),
-        h('div.small.dim', { text: sk.desc })));
+        h('div.small.dim', { text: sk.desc }),
+        wall ? h('div.small.sk-wall', null, h('i', { text: 'Horde Defense' }), ' ' + wall.text + ' Wait ' + wall.every + ' s.'
+          + (wall.tower ? ' From a tower: ' + wall.tower.charAt(0).toLowerCase() + wall.tower.slice(1) + (/[.!?]$/.test(wall.tower) ? '' : '.') : '')) : null));
   }
   /* The passive that every hero of an Age shares. */
   function ageRow(d) {
@@ -42,7 +46,7 @@
           statRows(st))),
       h('p.small.dim', { style: 'margin:8px 0', text: d.lore }),
       own ? null : h('p.tiny.gold', { style: 'margin:0 0 8px', text: 'Not yet with you. ' + D.rarity[d.rarity].name + ' heroes come from summoning.' }),
-      d.skills.map(function (sk) { return skillRow(sk); }), skillRow(d.passive, true), ageRow(d) ], actions: acts });
+      d.skills.map(function (sk, k) { return skillRow(sk, false, wallOf(id, k)); }), skillRow(d.passive, true), ageRow(d) ], actions: acts });
     return m;
   };
 
@@ -151,7 +155,7 @@
     var rp = W.Learn && W.Learn.ratingPanel(id, { name: 'hero', params: prm, label: d.name }); if (rp) right.appendChild(rp);
     cols.appendChild(right);
     p.appendChild(cols);
-    p.appendChild(h('div.panel', { style: 'margin-top:8px' }, h('div.tiny.caps.gold', { text: 'Skills' }), d.skills.map(function (sk) { return skillRow(sk); }), skillRow(d.passive, true), ageRow(d),
+    p.appendChild(h('div.panel', { style: 'margin-top:8px' }, h('div.tiny.caps.gold', { text: 'Skills' }), d.skills.map(function (sk, k) { return skillRow(sk, false, wallOf(id, k)); }), skillRow(d.passive, true), ageRow(d),
       h('p.small.dim', { style: 'margin:10px 0 0;font-style:italic', text: d.lore })));
   } });
 

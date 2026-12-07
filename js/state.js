@@ -18,7 +18,7 @@
   function newMats(pack) { var m = {}; D.matOrder.forEach(function (k) { m[k] = (pack && pack[k]) || 0; }); return m; }
   /* Horde Defense: stars per stage, what the stronghold has built, who stands at which of the wall's five places (wall, left to right;
      saves from before build 0.6.0 have team instead), which defences are manned. */
-  function freshHorde() { return { stages: {}, build: {}, team: [], defs: ['volley'], bonus: 0, auto: false, speed: 1 }; }
+  function freshHorde() { return { stages: {}, build: {}, team: [], defs: ['volley'], bonus: 0, auto: false, speed: 1, picks: {} }; }
   S.fresh = function () {
     var d = { v: 2, created: Date.now(), isNew: true,
       profile: { name: 'Wanderer', avatar: 'torvald', border: 'iron' },
@@ -76,6 +76,9 @@
     if (hd.wall !== undefined && !(Array.isArray(hd.wall) && hd.wall.length === hwn)) delete hd.wall;
     hd.defs = Array.isArray(hd.defs) ? hd.defs.filter(function (k) { return D.horde.defs[k]; }) : fh.defs;
     hd.bonus = Math.max(0, Math.round(hd.bonus) || 0); hd.auto = !!hd.auto; hd.speed = hd.speed === 2 ? 2 : 1;
+    /* the skill each hero brings to the wall: 0 to 2, in the order of the hero's skills */
+    if (!hd.picks || typeof hd.picks !== 'object' || Array.isArray(hd.picks)) hd.picks = {};
+    for (var pk in hd.picks) { var kt = D.horde.kit[pk], pv = hd.picks[pk]; if (!kt || !(pv >= 0 && pv < kt.length && pv === Math.floor(pv))) delete hd.picks[pk]; }
     return d;
   }
   S.load = function () {
@@ -496,6 +499,12 @@
   };
   S.setHordeWall = function (wall) { var N = HD.places.length + HD.towers.length; S.d.horde.wall = wall.slice(0, N); while (S.d.horde.wall.length < N) S.d.horde.wall.push(null); S.d.horde.wall = S.hordeWall(); S.save(); };
   S.hordeTeam = function () { return S.hordeWall().filter(function (id) { return !!id; }); };
+  /* the skill a hero brings to the wall: 0 to 2, or -1 while none has been picked */
+  S.hordePick = function (id) { var k = S.d.horde.picks[id]; return k >= 0 && HD.kit[id] && HD.kit[id][k] ? k : -1; };
+  S.setHordePick = function (id, k) { if (!HD.kit[id] || !HD.kit[id][k]) return false; S.d.horde.picks[id] = k; S.save(); return true; };
+  S.hordeUnpicked = function () { return S.hordeTeam().filter(function (id) { return S.hordePick(id) < 0; }); };
+  /* the mode plays itself only after a stage has been won in it */
+  S.hordeAutoOpen = function () { if (S.d.settings.unlockAll) return true; for (var k in S.d.horde.stages) if (S.d.horde.stages[k].clears > 0) return true; return false; };
   /* a list of heroes, spread along the wall (used by tests) */
   S.setHordeTeam = function (t) {
     var d = S.d, list = t.filter(function (id, i) { return d.heroes[id] && t.indexOf(id) === i; }).slice(0, S.hordePosts()), sp = HD.spread[list.length], wall = [];

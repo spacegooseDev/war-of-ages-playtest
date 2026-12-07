@@ -38,6 +38,23 @@
   UI.applySound = function () {
     try { if (!W.Sfx) return; var s = S.d.settings; W.Sfx.setVolume(s.sfx, s.music); W.Sfx.setMuted(!!s.muted); } catch (e) {}
   };
+  /* the sound settings: two sliders and an on-off button. The Settings page and both pause screens show the same three. */
+  UI.soundPanel = function () {
+    var s = S.d.settings, all = h('div.set-row', null, h('span', { text: 'All sound' }));
+    function slider(label, key) {
+      var input = h('input.range', { type: 'range', min: '0', max: '100', step: '5', value: String(Math.round(s[key] * 100)) });
+      var out = h('span.small.dim', { text: Math.round(s[key] * 100) + '%' });
+      input.addEventListener('input', function () { s[key] = (+input.value) / 100; out.textContent = input.value + '%'; UI.applySound(); });
+      input.addEventListener('change', function () { S.save(); if (key === 'sfx') UI.sfx('coin'); });
+      return h('div.set-row', null, h('span', { text: label }), input, out);
+    }
+    function paint() {
+      if (all.childNodes.length > 1) all.removeChild(all.lastChild);
+      all.appendChild(UI.btn(s.muted ? 'Off' : 'On', s.muted ? 'dark sm' : 'gold sm', function () { s.muted = !s.muted; S.save(); UI.applySound(); paint(); }, { icon: s.muted ? 'sound_off' : 'sound_on' }));
+    }
+    paint();
+    return h('div.sound-set', null, slider('Sound effects', 'sfx'), slider('Music', 'music'), all);
+  };
 
   /* ---------- Pictures ---------- */
   UI.icon = function (name, size, opts) {

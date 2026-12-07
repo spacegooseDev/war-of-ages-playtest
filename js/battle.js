@@ -435,7 +435,7 @@
   function pause(f) {
     if (f.ended) return;
     f.paused = true; UI.sfx('ui_open');
-    var m = UI.modal({ title: 'Paused', onclose: function () { f.paused = false; }, body: h('p.small.dim', { style: 'text-align:center', text: 'Leaving now counts as nothing: no rewards and no penalty.' }), actions: [
+    var m = UI.modal({ title: 'Paused', onclose: function () { f.paused = false; }, body: h('div', null, UI.soundPanel(), h('p.small.dim', { style: 'text-align:center;margin:10px 0 0', text: 'Leaving now counts as nothing: no rewards and no penalty.' })), actions: [
       UI.btn('Leave the fight', 'red', function () { m.close(); var s = f.stage; stop(); UI.go('prefight', { ch: s.ch, st: s.st, hard: s.hard }); }),
       UI.btn('Win now (testing)', 'dark', function () { m.close(); testWin(f); }),
       UI.btn('Keep fighting', 'gold', function () { m.close(); })] });
@@ -457,7 +457,7 @@
     f.canvas.addEventListener('pointerdown', onTap);
     f.canvas.addEventListener('pointermove', onHover); f.canvas.addEventListener('pointerleave', function () { if (cur) cur.hover = 0; });
     f.onKey = function (ev) {
-      if (cur !== f || f.ended) return;
+      if (cur !== f || f.ended || f.paused) return;      /* a pause screen is open: the keys are for its sliders and buttons */
       if (ev.key === '1' || ev.key === '2' || ev.key === '3') { if (f.pick) select(f, +ev.key - 1); }
       else if (ev.key === 'a' || ev.key === 'A') setAuto(f, !f.auto);
       else if (ev.key === ' ') { ev.preventDefault(); f.speedEl.click(); }

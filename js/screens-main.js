@@ -406,19 +406,11 @@
   };
 
   /* ================= Settings ================= */
-  function slider(label, key) {
-    var s = S.d.settings, input = h('input.range', { type: 'range', min: '0', max: '100', step: '5', value: String(Math.round(s[key] * 100)) });
-    var out = h('span.small.dim', { text: Math.round(s[key] * 100) + '%' });
-    input.addEventListener('input', function () { s[key] = (+input.value) / 100; out.textContent = input.value + '%'; UI.applySound(); });
-    input.addEventListener('change', function () { S.save(); if (key === 'sfx') UI.sfx('coin'); });
-    return h('div.set-row', null, h('span', { text: label }), input, out);
-  }
   UI.screen('settings', { nav: 'camp', render: function (p) {
     var s = S.d.settings;
     p.appendChild(UI.titleBar('Settings'));
     p.appendChild(h('div.tiny.dim', { style: 'margin:-6px 0 8px', text: 'Tap the cog again to close Settings.' }));
-    p.appendChild(h('div.panel', null, slider('Sound effects', 'sfx'), slider('Music', 'music'),
-      h('div.set-row', null, h('span', { text: 'All sound' }), UI.btn(s.muted ? 'Off' : 'On', s.muted ? 'dark sm' : 'gold sm', function () { s.muted = !s.muted; S.save(); UI.applySound(); UI.refresh(); }, { icon: s.muted ? 'sound_off' : 'sound_on' }))));
+    p.appendChild(h('div.panel', null, UI.soundPanel()));
     p.appendChild(UI.titleBar('Testing tools'));
     p.appendChild(h('div.panel', null,
       h('p.small.dim', { text: 'For play-testers: give yourself materials and heroes, open every stage, and change the summoning numbers.' }),
