@@ -359,8 +359,10 @@
         fx: u.fx.map(function (f) { return { id: f.id, turns: f.turns }; }) };
     };
     b.result = function () {
-      var alive = b.heroes.filter(function (h) { return h.alive; }).length;
+      var alive = b.heroes.filter(function (h) { return h.alive; }).length, left = 0, full = 0;
+      b.enemies.forEach(function (e) { left += Math.max(0, e.hp); full += e.max; });
       return { win: b.over === 'win', heroCount: b.heroes.length, alive: alive, fell: b.heroes.length - alive, turns: b.turns,
+        wave: b.wave + 1, waves: b.waveCount, foeLeft: full ? left / full : 0,
         stars: b.over === 'win' ? (alive === b.heroes.length ? 3 : alive === b.heroes.length - 1 ? 2 : 1) : 0,
         stats: b.heroes.map(function (h) { return { id: h.id, alive: h.alive, dealt: h.st.dealt, taken: h.st.taken, blocked: h.st.blocked, healed: h.st.healed, kills: h.st.kills }; }) };
     };

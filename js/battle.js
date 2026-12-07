@@ -262,7 +262,7 @@
     UI.music('none'); UI.sfx('victory');
     var result = { win: true, stars: 3, turns: 0 }, out = S.applyResult(f.stage, result, f.team);
     f.root.classList.add('ended');
-    UI.results({ stage: f.stage, result: result, out: out, team: f.team, host: f.root, replay: function () { B.start(f.stage, f.team); } });
+    UI.results({ stage: f.stage, result: result, out: out, team: f.team, host: f.root, auto: f.auto, replay: function () { B.start(f.stage, f.team); } });
   }
   async function playEnd(f, e) {
     if (f.ended) return;
@@ -275,7 +275,7 @@
     f.ended = true;
     var result = f.b.result(), out = S.applyResult(f.stage, result, f.team);
     f.root.classList.add('ended');
-    UI.results({ stage: f.stage, result: result, out: out, team: f.team, host: f.root, replay: function () { B.start(f.stage, f.team); } });
+    UI.results({ stage: f.stage, result: result, out: out, team: f.team, host: f.root, auto: f.auto, replay: function () { B.start(f.stage, f.team); } });
     if (out.levelUps.length) UI.sfx('level_up'); else if (out.item) UI.sfx('chest');
   }
   async function run(f) {
@@ -389,10 +389,14 @@
     f.speedEl = h('button.btn.dark.sm.bt-speed', { type: 'button', onclick: function () {
       f.speed = f.speed >= 3 ? 1 : f.speed + 1; S.d.settings.speed = f.speed; S.save(); UI.sfx('ui_tap'); f.speedEl.lastChild.textContent = f.speed + '×'; } }, UI.icon('speed', 18), h('span', { text: f.speed + '×' }));
     top.appendChild(f.speedEl);
-    f.autoEl = h('button.btn.sm.bt-auto' + (f.auto ? '.gold' : '.dark'), { type: 'button', onclick: function () { setAuto(f, !f.auto); } }, UI.icon('auto', 18), h('span', { text: 'Auto' }));
+    f.autoEl = h('button.btn.sm.bt-auto' + (f.auto ? '.gold' : '.dark') + (S.autoOpen() ? '' : '.off'), { type: 'button', onclick: function () { setAuto(f, !f.auto); } }, UI.icon(S.autoOpen() ? 'auto' : 'lock', 18), h('span', { text: 'Auto' }));
     top.appendChild(f.autoEl);
   }
   function setAuto(f, on) {
+    if (on && !S.autoOpen()) {
+      UI.sfx('ui_error'); UI.toast('Auto opens when you beat stage 1-' + D.learn.hand + '. Until then you choose: tap a skill to read what it does, then tap an enemy.', true);
+      return;
+    }
     f.auto = on; S.d.settings.auto = on; S.save(); UI.sfx('ui_tap');
     f.autoEl.className = 'btn sm bt-auto ' + (on ? 'gold' : 'dark');
     if (on && f.pick) { var c = f.b.auto(f.pick.actor); choose(f, c.skill, c.target); } else renderBar(f);
@@ -409,7 +413,7 @@
   /* ---------- starting ---------- */
   function mount(page, stage, team) {
     stop(); UI.closeModals(); UI.bgPause(true);
-    var f = cur = { stage: stage, team: team, dead: false, ended: false, clock: 0, real: 0, timers: [], seq: 0, speed: W.clamp(S.d.settings.speed || 1, 1, 3), auto: !!S.d.settings.auto, paused: false,
+    var f = cur = { stage: stage, team: team, dead: false, ended: false, clock: 0, real: 0, timers: [], seq: 0, speed: W.clamp(S.d.settings.speed || 1, 1, 3), auto: !!S.d.settings.auto && S.autoOpen(), paused: false,
       units: {}, texts: [], shots: [], bursts: [], fxs: [], parts: [], lastSfx: {}, shakeAt: -9, shakeAmp: 6, stopUntil: 0, dimAt: -9, dimDur: 0, active: 0, pick: null, sel: 0, last: 0, w: 0, h: 0, unitH: 100, info: null };
     f.canvas = h('canvas.bt-canvas'); f.topEl = h('div.bt-top'); f.turnsEl = h('div.bt-turns'); f.bannerEl = h('div.bt-banner'); f.barEl = h('div.bt-bar');
     f.root = h('div.bt', null, h('div.bt-stage', null, f.canvas, f.topEl, f.turnsEl, f.bannerEl), f.barEl);

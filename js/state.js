@@ -25,7 +25,7 @@
       account: { lvl: 1, xp: 0 }, silver: 300, mats: newMats(D.rewards.start),
       heroes: {}, items: [], nextItem: 1, stages: {}, team: D.starters.slice(),
       summon: { miss: 0, newFirst: true, count: 0 }, tune: {},
-      settings: { sfx: 0.8, music: 0.5, muted: false, speed: 1, auto: false, junk: { common: 6, rare: 0, epic: 0, legendary: 0, upgraded: false } },
+      settings: { sfx: 0.8, music: 0.5, muted: false, speed: 1, auto: false, autoFree: false, junk: { common: 6, rare: 0, epic: 0, legendary: 0, upgraded: false } },
       stats: { fights: 0, wins: 0, silver: 0, gear: 0 }, seen: {}, horde: freshHorde() };
     D.starters.forEach(function (id) { d.heroes[id] = { lvl: 1, xp: 0, rank: 0, copies: 0 }; });
     return d;
@@ -348,8 +348,10 @@
     S.d.items = S.d.items.filter(function (o) { return o !== it; }); S.save(); return v;
   };
   /* A number to rank gear for a hero: bigger is better. Used by "Equip best". */
+  /* What each job values in gear. "Equip best" and the loadout guide both read this. */
+  S.gearWants = { attack: { atk: 1, crit: 0.8, spd: 0.7, hp: 0.5, def: 0.4 }, defense: { def: 1, hp: 0.9, spd: 0.5, atk: 0.3, crit: 0.2 }, support: { spd: 1, hp: 0.8, def: 0.6, atk: 0.6, crit: 0.2 } };
   S.itemScore = function (it, heroId) {
-    var role = D.heroes[heroId].role, w = role === 'attack' ? { atk: 1, crit: 0.8, spd: 0.7, hp: 0.5, def: 0.4 } : role === 'defense' ? { def: 1, hp: 0.9, spd: 0.5, atk: 0.3, crit: 0.2 } : { hp: 0.8, spd: 1, def: 0.6, atk: 0.6, crit: 0.2 };
+    var w = S.gearWants[D.heroes[heroId].role];
     var norm = { atk: 1 / 14, hp: 1 / 170, def: 1 / 11, atkPct: 1 / 3, hpPct: 1 / 3, defPct: 1 / 3, spd: 1 / 2.5, spdPct: 1 / 3, crit: 1 / 3 };
     var key = function (s) { return s.replace('Pct', ''); };
     var sc = C.itemMainValue(it) * norm[it.main] * w[key(it.main)];
@@ -369,12 +371,18 @@
 
   /* ---------- After a fight ---------- */
   function pickRarity(table, r) { var x = r(), acc = 0; for (var i = 0; i < D.rarityOrder.length; i++) { acc += table[D.rarityOrder[i]]; if (x < acc) return D.rarityOrder[i]; } return 'common'; }
+  /* Auto in the Campaign opens once the early stages have been played by hand. Testers can open it at once. */
+  S.autoOpen = function () { return !!S.d.settings.autoFree || !!S.d.settings.unlockAll || S.cleared(1, D.learn.hand, false); };
   S.applyResult = function (stage, result, team, r) {
     r = r || rnd;
     var d = S.d, st = d.stages[stage.key] || (d.stages[stage.key] = { stars: 0, clears: 0 });
     var out = { win: result.win, stars: result.stars, firstClear: false, newBest: false, silver: 0, mats: {}, heroXp: 0, levelUps: [], accountUps: 0, item: null, itemSold: 0, borders: [], unlockedHard: false, unlockedChapter: 0 };
     var bordersBefore = D.borders.filter(function (b) { return S.borderUnlocked(b.id); }).map(function (b) { return b.id; });
     var hardBefore = S.hardOpen(stage.ch), R = D.rewards;
+    /* losses in a row on one stage, for the advice after a fight */
+    if (result.win) { d.stats.lossKey = ''; d.stats.lossRun = 0; }
+    else { d.stats.lossRun = d.stats.lossKey === stage.key ? (d.stats.lossRun || 0) + 1 : 1; d.stats.lossKey = stage.key; }
+    out.lossRun = d.stats.lossRun;
     function pay(pack) { for (var k in pack) out.mats[k] = (out.mats[k] || 0) + pack[k]; }
     d.stats.fights++;
     var plunder = team.indexOf('ketil') >= 0 ? 1.1 : 1;
@@ -526,6 +534,7 @@
     if (what === 'sigil') d.mats.sigil += 1;
     if (what === 'remnant') d.mats.remnant += 20;
     if (what === 'unlock') d.settings.unlockAll = !d.settings.unlockAll;
+    if (what === 'auto') d.settings.autoFree = !d.settings.autoFree;
     if (what === 'hordestars') d.horde.bonus = (d.horde.bonus || 0) + 5;
     if (what === 'hordeopen') d.horde.open = true;
     if (what === 'gear') for (var i = 0; i < 8; i++) S.addItem(S.makeItem(rnd, { tier: 1 + Math.floor(rnd() * 6), rarity: D.rarityOrder[Math.floor(rnd() * 4)] }));

@@ -68,7 +68,7 @@
       st.forEach(function (s) { list.appendChild(h('div.step' + (s[1] ? '.done' : ''), null, UI.icon(s[1] ? 'check' : 'star_empty', 16), h('span', { text: s[0] }))); });
       p.appendChild(list);
     }
-    p.appendChild(h('div.camp-tools', null, UI.btn('Testing tools', 'dark sm', function () { UI.go('testing'); }, { icon: 'cog' })));
+    p.appendChild(h('div.camp-tools', null, UI.btn('Guides', 'dark sm', function () { UI.go('guides', { back: { name: 'camp', label: 'Camp' } }); }, { icon: 'scroll' }), UI.btn('Testing tools', 'dark sm', function () { UI.go('testing'); }, { icon: 'cog' })));
     p.appendChild(h('div.camp-note.tiny', { text: 'Test build ' + W.VERSION + '. Every name, number and picture is a stand-in.' }));
   } });
 
@@ -163,6 +163,7 @@
     var rest = S.ownedIds().filter(function (id) { return team.indexOf(id) < 0; }).sort(function (a, b) { return S.power(b) - S.power(a); });
     if (rest.length) {
       tp.appendChild(h('div.tiny.dim', { style: 'margin:8px 0 4px', text: 'Tap a hero to move them in or out of the team. Press and hold a hero (or right click) to open their page: train, gear, rank up.' }));
+      tp.appendChild(h('div', { style: 'margin-bottom:6px' }, UI.btn('Team guide', 'dark sm', function () { UI.go('guides', { tab: 'team', back: { name: 'prefight', params: prm, label: 'Team' } }); }, { icon: 'scroll' })));
       var bench = h('div.bench');
       rest.forEach(function (id) {
         bench.appendChild(UI.heroCard(id, { level: S.level(id), onhold: page, onclick: function () {
@@ -195,14 +196,16 @@
         h('span.rn-name', null, UI.face(r.id, 26), h('span.nm', { text: D.heroes[r.id].name + (r.alive ? '' : ' (fell)') })),
         NUMS.map(function (c) { var v = r[c[0]]; return h('span.rn-col' + (v > 0 && v === top[c[0]] ? '.gold' : ''), { text: W.fmt(v) }); })));
     });
+    var says = W.Learn ? W.Learn.insights(result) : [];
+    if (says.length) box.appendChild(h('ul.rn-says', null, says.map(function (t) { return h('li', { text: t }); })));
     box.appendChild(h('div.tiny.dim', { style: 'margin-top:5px', text: 'Damage: health taken off the enemy. Taken: health this hero lost. Blocked: damage stopped by Defense and shields. Healed: health given back, and damage soaked by shields this hero gave.' }));
     return box;
   }
   UI.results = function (o) {
     var out = o.out, stage = o.stage, win = out.win;
-    var box = h('div.results' + (win ? '.win' : '.lose'));
+    var box = h('div.results.split' + (win ? '.win' : '.lose'));
     var inner = h('div.results-inner');
-    box.appendChild(inner);
+    box.appendChild(h('div.results-scroll', null, inner));
     inner.appendChild(h('div.banner', null, h('div.word', { text: win ? 'Victory' : 'Defeat' }), h('div.small.dim', { text: stage.name + (stage.hard ? ' · Hard' : '') })));
     if (win) {
       var stars = h('div.bigstars');
@@ -214,8 +217,11 @@
       inner.appendChild(stars);
       if (out.firstClear) inner.appendChild(h('div.center.small.gold', { style: 'text-align:center', text: 'First win!' }));
     } else {
-      inner.appendChild(h('p.small.dim', { style: 'text-align:center;margin:10px 0', text: 'Your warband fell back. Train heroes with Silver, upgrade their gear, or bring someone new. You keep a share of the Silver and experience.' }));
+      inner.appendChild(h('p.small.dim', { style: 'text-align:center;margin:10px 0', text: 'Your warband fell back. You keep a share of the Silver and experience.' }));
     }
+    var tips = W.Learn && o.result ? W.Learn.advice(stage, o.result, o.team, { auto: o.auto }) : [];
+    function away(fn) { return function () { W.Battle.stop(); fn(); }; }
+    if (!win && tips.length) inner.appendChild(W.Learn.tipsPanel('What to try', out.lossRun >= 2 ? out.lossRun + ' losses in a row on this stage. It wants more than the team has right now.' : '', tips, 3, away, function () { o.replay(); }));
     var rew = h('div.panel.tight.res-rewards', null,
       h('div.rew', null, UI.icon('silver', 26), h('b', { text: '+' + W.fmt(out.silver) }), ' Silver'),
       matRows(out.mats, 26),
@@ -232,6 +238,7 @@
     });
     inner.appendChild(heroes);
     if (o.result && o.result.stats && o.result.stats.length) inner.appendChild(fightNumbers(o.result));
+    if (win && out.stars < 3 && tips.length) inner.appendChild(W.Learn.tipsPanel('For 3 stars', 'A hero fell. Three stars needs all of them standing at the end.', tips, 2, away, function () { o.replay(); }));
     if (out.item) {
       var it = out.item;
       inner.appendChild(h('div.panel.tight.res-item', { onclick: out.itemSold ? null : function () { UI.sfx('ui_tap'); UI.itemModal(it.id); } },
@@ -245,6 +252,7 @@
     if (out.unlockedHard) notes.push('Hard mode is open for chapter ' + stage.ch + '.');
     out.borders.forEach(function (b) { notes.push('New profile border: ' + D.borders.filter(function (x) { return x.id === b; })[0].name); });
     if (win && UI.canSummon()) notes.push('You have enough base material for a full summon.');
+    if (win && out.firstClear && !stage.hard && stage.ch === 1 && stage.st === D.learn.hand && !S.d.settings.autoFree) notes.push('The Auto button is open. In a fight it now picks skills for you, and you can switch it off at any time.');
     notes.forEach(function (t) { inner.appendChild(h('div.res-note', null, UI.icon('flag', 18), h('span', { text: t }))); });
 
     var nx = win ? nextAfter(stage) : null, acts = h('div.res-actions');
@@ -253,7 +261,7 @@
     acts.appendChild(UI.btn(win ? 'Again' : 'Try again', win && nx ? 'dark' : 'gold big', function () { o.replay(); }, { icon: 'auto' }));
     if (!win) acts.appendChild(UI.btn('Heroes', 'dark', leave(function () { UI.go('heroes'); }), { icon: 'heroes' }));
     acts.appendChild(UI.btn('Camp', 'dark', leave(function () { UI.go('camp'); }), { icon: 'home' }));
-    inner.appendChild(acts);
+    box.appendChild(h('div.res-foot', null, acts));
     o.host.appendChild(box);
     return box;
   };

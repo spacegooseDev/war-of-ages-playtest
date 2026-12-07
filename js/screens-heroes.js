@@ -50,6 +50,7 @@
   UI.screen('heroes', { render: function (p) {
     var owned = S.ownedIds().sort(function (a, b) { return S.power(b) - S.power(a); }), rest = D.heroOrder.filter(function (id) { return !S.owned(id); });
     p.appendChild(UI.titleBar('Heroes  ' + owned.length + ' / ' + D.heroOrder.length, h('span.chip', null, UI.icon('sword_crossed', 18), 'Team ' + W.fmt(S.teamPower()))));
+    p.appendChild(h('div', { style: 'margin:-4px 0 8px' }, UI.btn('Guides and ratings', 'dark sm', function () { UI.go('guides', { tab: 'team' }); }, { icon: 'scroll' })));
     var grid = h('div.grid.heroes');
     owned.forEach(function (id) {
       var c = UI.heroCard(id, { level: S.level(id), rank: S.rank(id), sub: W.fmt(S.power(id)) + ' power', onclick: function () { UI.go('hero', { id: id }); } });
@@ -143,6 +144,7 @@
     else gp.appendChild(h('div.tiny.dim', { style: 'margin-top:6px', text: 'Two pieces from the same set give a bonus.' }));
     right.appendChild(gp);
     right.appendChild(h('div.panel', null, h('div.tiny.caps.gold', { text: 'Stats' }), statRows(st, base)));
+    var rp = W.Learn && W.Learn.ratingPanel(id, { name: 'hero', params: prm, label: d.name }); if (rp) right.appendChild(rp);
     cols.appendChild(right);
     p.appendChild(cols);
     p.appendChild(h('div.panel', { style: 'margin-top:8px' }, h('div.tiny.caps.gold', { text: 'Skills' }), d.skills.map(function (sk) { return skillRow(sk); }), skillRow(d.passive, true), ageRow(d),
@@ -276,5 +278,6 @@
       });
     } else p.appendChild(grid(list));
     p.appendChild(h('p.tiny.dim', { style: 'margin-top:12px', text: 'Gear comes in four slots, four rarities and six tiers. Two pieces of the same set give a bonus. Later chapters and Hard drop better gear.' }));
+    p.appendChild(UI.btn('Loadout guide', 'dark sm', function () { UI.go('guides', { tab: 'loadout', back: { name: 'gear', label: 'Gear' } }); }, { icon: 'scroll' }));
   } });
 })();

@@ -228,8 +228,9 @@
     p.appendChild(UI.titleBar('Stages and fights'));
     p.appendChild(h('div.panel', null, h('div.row.wrap', null,
       UI.btn(s.unlockAll ? 'Every stage open: on' : 'Open every stage', s.unlockAll ? 'gold sm' : 'dark sm', give('unlock', 'ui_tap'), { icon: 'lock' }),
+      UI.btn(s.autoFree ? 'Auto from the first fight: on' : 'Auto from the first fight', s.autoFree ? 'gold sm' : 'dark sm', give('auto', 'ui_tap'), { icon: 'auto' }),
       UI.btn('+5 Horde Defense stars', 'dark sm', give('hordestars', 'star'), { icon: 'star' })),
-      h('p.tiny.dim', { style: 'margin:8px 0 0', text: 'In a fight, press pause for "Win now": it ends the fight as a 3-star win and pays the rewards.' })));
+      h('p.tiny.dim', { style: 'margin:8px 0 0', text: 'A new player chooses every skill by hand until Campaign stage 1-' + D.learn.hand + ' is won; "Auto from the first fight" and "Open every stage" both lift that. In a fight, press pause for "Win now": it ends the fight as a 3-star win and pays the rewards.' })));
 
     p.appendChild(UI.titleBar('Summoning numbers'));
     var kp = h('div.panel.su-knobs', null, h('p.small.dim', { text: 'Change a number and it is used at once, on this device. Then try it on the Summon screen, or run it 1,000 times below.' }));

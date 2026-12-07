@@ -496,6 +496,9 @@
   };
   D.slotOrder = ['weapon', 'helm', 'armor', 'charm'];
   D.gearTiers = 6;
+  /* A new player chooses every skill by hand until this stage of chapter 1 is beaten; then the Auto button opens.
+     The number is a stand-in. */
+  D.learn = { hand: 5 };
   D.sets = {
     raider:     { name: 'Raider',     icon: 'set_raider',     stat: 'atkPct', val: 12, desc: '2 pieces: Attack +12%' },
     shieldwall: { name: 'Shieldwall', icon: 'set_shieldwall', stat: 'defPct', val: 12, desc: '2 pieces: Defense +12%' },

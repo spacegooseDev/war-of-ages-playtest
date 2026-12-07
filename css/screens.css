@@ -60,6 +60,13 @@ canvas.figure { display: block; margin: 0 auto; max-width: 100%; }
 .res-item { display: flex; align-items: center; gap: 10px; cursor: pointer; } .res-itemcard { width: 62px; flex: 0 0 auto; }
 .res-note { display: flex; align-items: center; gap: 7px; padding: 6px 10px; border-radius: 7px; background: rgba(215,164,64,0.13); border: 1px solid rgba(215,164,64,0.45); font-size: 14.5px; }
 .res-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 6px; }
+/* Campaign results: the report scrolls, the buttons stay in view under it */
+.results.split { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
+.results-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: calc(14px + var(--safe-t)) 12px 14px; }
+.res-foot { flex: 0 0 auto; padding: 9px 12px calc(11px + var(--safe-b)); background: rgba(5,7,10,0.72); border-top: 1px solid rgba(255,255,255,0.09); }
+.res-foot .res-actions { max-width: 520px; margin: 0 auto; }
+@media (max-width: 480px) { .res-foot .res-actions { flex-wrap: nowrap; gap: 6px; } .res-foot .btn { flex: 1 1 0; min-width: 0; min-height: 46px; padding: 6px; font-size: 13px; gap: 5px; } .res-foot .btn.big { flex: 1.5 1 0; font-size: 15px; border-radius: 7px; } }
+@media (max-height: 520px) { .res-foot { padding-top: 6px; padding-bottom: calc(7px + var(--safe-b)); } .res-foot .btn.big { min-height: 44px; font-size: 16px; padding: 6px 20px; } }
 .res-rewards .rew { margin-top: 3px; font-size: 16px; }
 
 /* ---------- Summon ---------- */
@@ -184,3 +191,22 @@ select.pick { width: 100%; min-width: 0; padding: 7px 8px; border-radius: 7px; b
   .junkmodal .modal-body > .res-note { margin-top: 0 !important; }
   .junkmodal .actions { margin-top: 6px; }
 }
+
+/* Learning the game: tips after a fight, ratings and the guides */
+.tips .tip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 9px; padding: 8px 0; }
+.tips .tip + .tip { border-top: 1px solid rgba(255,255,255,0.06); }
+.tips .tip > svg, .tips .tip > canvas, .tips .tip > img { flex: 0 0 auto; }
+.tips .tip .grow { min-width: 0; flex: 1 1 calc(100% - 35px); }
+.tips .tip .btn { flex: 0 0 auto; margin-left: 35px; }
+@media (min-width: 700px) { .tips .tip { flex-wrap: nowrap; } .tips .tip .grow { flex: 1 1 0; } .tips .tip .btn { margin-left: 0; } }
+.rn-says { margin: 7px 0 0; padding-left: 18px; font-size: 13.5px; } .rn-says li { margin: 2px 0; }
+.rate-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
+.rate-box { min-width: 0; text-align: center; padding: 6px 3px; border-radius: 7px; background: rgba(8,10,14,0.5); border: 1px solid rgba(255,255,255,0.08); }
+.rate-letter { font-family: var(--head); font-size: 26px; line-height: 1.1; font-weight: 700; }
+.rate-S { color: var(--gold2); } .rate-A { color: #a6d38c; } .rate-B { color: var(--bone); } .rate-C { color: var(--faint); }
+.guide-pt { padding: 7px 0; font-size: 14.5px; } .guide-pt + .guide-pt { border-top: 1px solid rgba(255,255,255,0.06); } .guide-pt b { color: var(--gold2); }
+.rt-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-top: 1px solid rgba(255,255,255,0.06); cursor: pointer; }
+.rt-row.rt-head { cursor: default; border-top: 0; align-items: flex-end; } .rt-row.not { opacity: 0.6; }
+.rt-name { min-width: 0; display: flex; flex-direction: column; line-height: 1.2; } .rt-nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rt-l { flex: 0 0 56px; text-align: center; } .rt-l.rate-letter { font-size: 19px; }
+.camp-tools { gap: 8px; }
