@@ -361,6 +361,8 @@
   function layout(f) {
     var w = f.w, hh = f.h, land = w >= hh * 1.2, top = land ? 50 : 92, bot = land ? 64 : 126, R = hh - top - bot, G, F, half;
     f.U = W.clamp(Math.min(w, hh) * 0.2, 58, 128);
+    /* where the hero pictures end, so floating words are not written under them */
+    f.colR = 0; f.colB = 0; try { var hr = f.heroesEl.getBoundingClientRect(), kr = f.canvas.getBoundingClientRect(); f.colR = hr.right - kr.left; f.colB = hr.bottom - kr.top; } catch (e) {}
     if (land) {
       half = R * 0.3;
       /* room for the hero pictures down the left side, so the heroes on the wall are not behind them */
@@ -1016,8 +1018,9 @@
       ctx.globalAlpha = 0.75; ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.stroke(); ctx.globalAlpha = 1;
       }
       if (who.help === 'mend') {   /* a mender: the whole gate glows green */
-        a = P(f, 0.045, -1.1); c = P(f, 0.045, 1.1);   /* just in front of the wall, where it can be seen */
-        ctx.strokeStyle = 'rgba(140,230,130,' + (0.6 + 0.25 * Math.sin(f.real * 5)) + ')'; ctx.lineWidth = U * 0.16; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(c[0], c[1]); ctx.stroke();
+        a = P(f, -0.02, -1.1); c = P(f, -0.02, 1.1);   /* on the heroes' side of the wall: in front of it the stakes hide the line */
+        ctx.save(); ctx.shadowColor = 'rgba(140,230,130,0.9)'; ctx.shadowBlur = U * 0.22;
+        ctx.strokeStyle = 'rgba(140,230,130,' + (0.7 + 0.25 * Math.sin(f.real * 5)) + ')'; ctx.lineWidth = U * 0.14; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(c[0], c[1]); ctx.stroke(); ctx.restore();
       } else if (who.help === 'haste' || who.help === 'might') {   /* the heroes their help reaches */
         for (j = 0; j < b.heroes.length; j++) { z = b.heroes[j]; if (z !== who && Math.abs(z.home - home) <= HD.beside) { a = heroPos(f, z); ell(ctx, a[0], a[1], U * 0.42, U * 0.16); ctx.strokeStyle = 'rgba(255,214,120,0.95)'; ctx.lineWidth = 2.5; ctx.stroke(); } }
       }
@@ -1170,7 +1173,7 @@
       var y = x.y - Math.min(1, p * 1.6) * 24;
       ctx.globalAlpha = p > 0.7 ? 1 - (p - 0.7) / 0.3 : 1;
       ctx.font = '700 ' + x.size + 'px "Alegreya Sans", system-ui, sans-serif';
-      var tw = ctx.measureText(x.text).width / 2 + 5, tx = W.clamp(x.x, tw, Math.max(tw, w - tw));
+      var tw = ctx.measureText(x.text).width / 2 + 5, lo = f.colR && y < f.colB + 8 ? f.colR + tw : tw, tx = W.clamp(x.x, lo, Math.max(lo, w - tw));
       ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(0,0,0,0.9)'; ctx.strokeText(x.text, tx, y);
       ctx.fillStyle = x.color; ctx.fillText(x.text, tx, y);
       return true;
@@ -1239,6 +1242,8 @@
       var out = [chip('skull', plural(r.kills || 0, 'kill', 'kills')), chip('crown', r.ult + ' ×' + (r.used || 0))];
       if (r.mended >= 1) out.push(chip('heal', 'Mended ' + W.fmt(Math.round(r.mended)) + ', ' + Math.round(100 * r.mended / Math.max(1, res.gateMax)) + '% of the gate', 'good'));
       else if (r.help === 'mend') out.push(chip('heal', 'Mended nothing: the gate was never hurt', 'dim'));
+      if (r.warded >= 1) out.push(chip('shield', 'Warded ' + W.fmt(Math.round(r.warded)) + ' damage off the gate', 'good'));
+      if (r.held >= 1) out.push(chip('guard', 'Held back ' + W.fmt(Math.round(r.held)) + ' damage at their stretch of the gate', 'good'));
       if (r.help === 'haste') out.push(chip('song', 'Quickened ' + plural(r.beside, 'hero', 'heroes') + ' beside them', r.beside ? 'good' : 'warn'));
       if (r.help === 'might') out.push(chip('rally', 'Emboldened ' + plural(r.beside, 'hero', 'heroes') + ' beside them', r.beside ? 'good' : 'warn'));
       if (r.slows) out.push(chip('freeze', 'Slowed ' + plural(r.slows, 'enemy', 'enemies'), 'good'));

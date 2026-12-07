@@ -195,13 +195,21 @@
       h('div.row.between', null, h('div.tiny.caps.gold', { text: 'How the fight went' }), h('span.tiny.dim', { text: result.turns + (result.turns === 1 ? ' turn' : ' turns') })),
       h('div.rn-row.rn-head', null, h('span.rn-name'), NUMS.map(function (c) { return h('span.rn-col', null, UI.icon(c[1], 16), h('span', { text: c[2] })); })));
     rows.forEach(function (r) {
-      box.appendChild(h('div.rn-row' + (r.alive ? '' : '.fell'), null,
-        h('span.rn-name', null, UI.face(r.id, 26), h('span.nm', { text: D.heroes[r.id].name + (r.alive ? '' : ' (fell)') })),
-        NUMS.map(function (c) { var v = r[c[0]]; return h('span.rn-col' + (v > 0 && v === top[c[0]] ? '.gold' : ''), { text: W.fmt(v) }); })));
+      var more = [];
+      if (!r.alive) more.push(h('span.rn-fell', { text: 'Fell' }));
+      if (r.kills) more.push(h('span', null, h('b', { text: String(r.kills) }), r.kills === 1 ? ' kill' : ' kills'));
+      if (r.best) more.push(h('span', null, 'Biggest hit ', h('b', { text: W.fmt(r.best) }), r.bestBy ? ' (' + r.bestBy + ')' : ''));
+      if (r.skills) more.push(h('span', null, h('b', { text: String(r.skills) }), r.skills === 1 ? ' skill used' : ' skills used'));
+      if (r.fx) more.push(h('span', null, h('b', { text: String(r.fx) }), r.fx === 1 ? ' effect landed' : ' effects landed'));
+      box.appendChild(h('div.rn-block' + (r.alive ? '' : '.fell'), null,
+        h('div.rn-row', null,
+          h('span.rn-name', null, UI.face(r.id, 26), h('span.nm', { text: D.heroes[r.id].name })),
+          NUMS.map(function (c) { var v = r[c[0]]; return h('span.rn-col' + (v > 0 && v === top[c[0]] ? '.gold' : ''), { text: W.fmt(v) }); })),
+        more.length ? h('div.rn-more', null, more) : null));
     });
     var says = W.Learn ? W.Learn.insights(result) : [];
     if (says.length) box.appendChild(h('ul.rn-says', null, says.map(function (t) { return h('li', { text: t }); })));
-    box.appendChild(h('div.tiny.dim', { style: 'margin-top:5px', text: 'Damage: health taken off the enemy. Taken: health this hero lost. Blocked: damage stopped by Defense and shields. Healed: health given back, and damage soaked by shields this hero gave.' }));
+    box.appendChild(h('div.tiny.dim', { style: 'margin-top:5px', text: 'Damage: health taken off the enemy. Taken: health this hero lost. Blocked: damage stopped by Defense and shields. Healed: health given back, and damage soaked by shields this hero gave. Skills used leaves out the basic strike. Effects landed: harms this hero put on an enemy, such as Bleeding or a stun.' }));
     return box;
   }
   UI.results = function (o) {

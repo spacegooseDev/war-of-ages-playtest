@@ -64,7 +64,7 @@
         skills: spec.skills, cds: spec.skills.map(function () { return 0; }), passive: spec.passive || null, age: spec.age || null,
         enrage: spec.enrage || null, enraged: false, fx: [], tm: 0, alive: true,
         /* what this fighter did, for the report after the fight; nothing in the fight reads it */
-        st: { dealt: 0, taken: 0, blocked: 0, healed: 0, kills: 0 } };
+        st: { dealt: 0, taken: 0, blocked: 0, healed: 0, kills: 0, best: 0, bestBy: '', skills: 0, fx: 0 } };
     }
     b.heroes = cfg.heroes.map(function (s, i) { return mk(s, i); });
 
@@ -128,6 +128,8 @@
       var was = t.hp;
       t.hp = Math.max(0, t.hp - dmg);
       u.st.dealt += was - t.hp; t.st.taken += was - t.hp; t.st.blocked += Math.max(0, Math.round(open) - dmg);
+      if (was - t.hp > u.st.best) { u.st.best = was - t.hp; u.st.bestBy = ctx && ctx.sk ? ctx.sk.name : ''; }
+      if (u.side === 'enemy') { b.hurt = b.hurt || {}; b.hurt[u.name] = (b.hurt[u.name] || 0) + (was - t.hp); }
       ev.push({ t: 'dmg', uid: t.uid, src: u.uid, amount: dmg, absorbed: absorbed, crit: crit, hp: t.hp });
       if (f.steal && dmg > 0 && u.alive) heal(u, u, dmg * f.steal);
       if (t.hp <= 0) {
@@ -160,6 +162,7 @@
         entry.amount = Math.max(entry.amount || 0, amt);
       }
       if (!cur) t.fx.push(entry);
+      if (!good && u.side !== t.side) u.st.fx++;
       ev.push({ t: 'buff', uid: t.uid, id: f.id, turns: entry.turns, good: good, amount: entry.amount || 0 });
     }
     function hostileTargets(u, sk, f, ctx) {
@@ -280,6 +283,7 @@
             var d = Math.max(1, Math.round(u.max * (u.boss ? def.boss : def.val))), was = u.hp, by = unitOf(u.fx[i].src);
             u.hp = Math.max(0, u.hp - d);
             u.st.taken += was - u.hp; if (by) by.st.dealt += was - u.hp;
+            if (by && by.side === 'enemy') { b.hurt = b.hurt || {}; b.hurt[by.name] = (b.hurt[by.name] || 0) + (was - u.hp); }
             ev.push({ t: 'dmg', uid: u.uid, src: 0, amount: d, absorbed: 0, crit: false, hp: u.hp, dot: u.fx[i].id });
             if (u.hp <= 0) { kill(u); if (by) by.st.kills++; }
           }
@@ -347,7 +351,8 @@
       }
       u.cds[idx] = sk.cd;
       ev.push({ t: 'skill', uid: u.uid, idx: idx, id: sk.id, name: sk.name, kind: sk.kind, target: primary ? primary.uid : null, area: sk.target });
-      var ctx = { primary: primary, killed: false };
+      var ctx = { primary: primary, killed: false, sk: sk };
+      if (idx > 0) u.st.skills++;
       runFx(u, sk, sk.fx, ctx);
       endTurn(u);
       checkEnd();
@@ -364,7 +369,9 @@
       return { win: b.over === 'win', heroCount: b.heroes.length, alive: alive, fell: b.heroes.length - alive, turns: b.turns,
         wave: b.wave + 1, waves: b.waveCount, foeLeft: full ? left / full : 0,
         stars: b.over === 'win' ? (alive === b.heroes.length ? 3 : alive === b.heroes.length - 1 ? 2 : 1) : 0,
-        stats: b.heroes.map(function (h) { return { id: h.id, alive: h.alive, dealt: h.st.dealt, taken: h.st.taken, blocked: h.st.blocked, healed: h.st.healed, kills: h.st.kills }; }) };
+        stats: b.heroes.map(function (h) { return { id: h.id, alive: h.alive, dealt: h.st.dealt, taken: h.st.taken, blocked: h.st.blocked, healed: h.st.healed, kills: h.st.kills, best: h.st.best, bestBy: h.st.bestBy, skills: h.st.skills, fx: h.st.fx }; }),
+        /* the kind of enemy that took the most health off the team, for the report only */
+        worst: (function () { var k, top = null, all = 0, m = b.hurt || {}; for (k in m) { all += m[k]; if (top === null || m[k] > m[top]) top = k; } return top !== null && all > 0 ? { name: top, dealt: m[top], share: m[top] / all } : null; })() };
     };
     return b;
   };

@@ -577,6 +577,12 @@
 
   /* ---------- Patch notes: what changed in each build, newest first. Shown from the camp and from Settings. ---------- */
   D.patchNotes = [
+    { v: '0.9.2', date: '6 Dec 2026', title: 'Fuller fight reports', items: [
+      'Campaign report: under each hero you now see kills, their biggest hit and the skill that made it, how many skills they used, and how many harmful effects they landed on enemies.',
+      'Campaign report: a new line names the enemy that hurt your team most, with its share of the damage you took.',
+      'Horde Defense report: a ward on the gate now shows how much damage it kept off, and a hero who shields their stretch of the wall shows how much they held back.',
+      'Horde Defense: tap a mender on the wall and a green line glows along the whole wall. In 0.9.1 it was drawn behind the stakes, where it could not be seen.',
+      'Horde Defense: the "+ gate" numbers and skill names no longer appear underneath the hero pictures.'] },
     { v: '0.9.1', date: '6 Dec 2026', title: 'Horde Defense, easier to read', items: [
       'Team setup: the long small text is gone. A short legend, bigger hero rows you can tap, and a "How the wall works" button.',
       'Ultimates: every hero has one. When a picture at the left says READY a gold tag appears beside it: tap either one. The first time, the fight stops to explain it.',

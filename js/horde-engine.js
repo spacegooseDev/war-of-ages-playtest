@@ -84,7 +84,7 @@
       var ult = HD.ults[s.id] || HD.roles[s.role].special;
       return { i: i, id: s.id, name: s.name, role: s.role, weapon: s.weapon, wp: HD.weapons[s.weapon], atk: s.atk * (1 + aura), def: s.def, crit: s.crit / 100,
         lvl: s.wlvl || 1, place: places[i], s: home, home: home, back: back, moving: false, rest: 0, movedAt: -9, cd: 0.5 + 0.3 * i, target: 0, busy: 0, atkT: -9, atkDur: 0.7,
-        charge: start, on: 0, ult: ult, spec: ult, melee: melee, fights: !(back && melee), mended: 0, used: 0, slows: 0, style: style, help: s.help != null ? s.help : (s.role === 'support' ? 'mend' : ''),
+        charge: start, on: 0, ult: ult, spec: ult, melee: melee, fights: !(back && melee), mended: 0, used: 0, slows: 0, warded: 0, held: 0, style: style, help: s.help != null ? s.help : (s.role === 'support' ? 'mend' : ''),
         wide: style === 'cleave' ? HD.styles.cleave.wide : HD.weapons[s.weapon].wide, lean: style === 'cleave' ? HD.styles.cleave.lean : HD.lean,
         sk: {}, got: [], hits: 0, haste: 0, might: 0 };
     });
@@ -472,7 +472,7 @@
     if (k === 'fury') { x.on = u.dur; x.cd = Math.min(x.cd, 0.1); }
     else if (k === 'hold') x.on = u.dur;
     else if (k === 'mend') { t = g.hp; g.hp = Math.min(g.max, g.hp + u.heal * g.max); x.mended += g.hp - t; }
-    else if (k === 'shield') { g.ward = u.amt * g.max; g.wardT = h.t + u.dur; x.on = u.dur; }
+    else if (k === 'shield') { g.ward = u.amt * g.max; g.wardT = h.t + u.dur; g.wardBy = x.i; x.on = u.dur; }
     else if (k === 'team') {
       x.on = u.dur;
       ['haste', 'might', 'gate', 'slow'].forEach(function (key) { if (u[key]) { h.team[key] = u[key]; h.team[key + 'T'] = h.t + u.dur; } });
@@ -504,15 +504,17 @@
 
   /* ---------- the horde ---------- */
   function hitGate(h, f) {
-    var g = h.gate, dmg = Math.max(f.dmg * 0.3, f.dmg - gateArmor(h, f.s)), cut = 0, i, x, a;
+    var g = h.gate, dmg = Math.max(f.dmg * 0.3, f.dmg - gateArmor(h, f.s)), cut = 0, i, x, a, c, tm, who = null;
     /* a Defense hero's Shield Wall and Brace the Gate cover only the stretch they stand at */
     for (i = 0; i < h.heroes.length; i++) {
       x = h.heroes[i]; if (Math.abs(f.s - x.s) > HD.guardWide) continue;
-      if (x.on > 0 && x.ult.kind === 'hold') cut = Math.max(cut, x.ult.cut);
-      else if (x.sk.brace) cut = Math.max(cut, HD.skills.brace.amt);
+      c = x.on > 0 && x.ult.kind === 'hold' ? x.ult.cut : x.sk.brace ? HD.skills.brace.amt : 0;
+      if (c > cut) { cut = c; who = x; }
     }
-    dmg *= (1 - cut) * (1 - teamOn(h, 'gate'));
-    if (g.ward > 0 && h.t < g.wardT) { a = Math.min(g.ward, dmg); g.ward -= a; dmg -= a; }
+    tm = teamOn(h, 'gate');
+    if (who) who.held += dmg * cut * (1 - tm);      /* for the report only */
+    dmg *= (1 - cut) * (1 - tm);
+    if (g.ward > 0 && h.t < g.wardT) { a = Math.min(g.ward, dmg); g.ward -= a; dmg -= a; if (h.heroes[g.wardBy]) h.heroes[g.wardBy].warded += a; }
     g.hp -= dmg;
     ev(h, 'gate', { uid: f.uid, dmg: dmg, ranged: f.d > 0.2, s: f.s });
   }
@@ -666,7 +668,7 @@
 
   function result(h) {
     var g = Math.max(0, h.gate.hp / h.gate.max), win = h.over === 'win', rows = [], t = Math.max(1, h.t);
-    h.heroes.forEach(function (x) { var v = h.dmg['h' + x.i] || 0; rows.push({ key: 'h' + x.i, hero: x.id, name: x.name, sub: x.wp.name + ' · level ' + x.lvl, total: v, dps: v / t, got: x.got.slice(), kills: h.slain['h' + x.i] || 0, used: x.used, ult: x.ult.name, mended: x.mended, slows: x.slows, help: x.help, fights: x.fights,
+    h.heroes.forEach(function (x) { var v = h.dmg['h' + x.i] || 0; rows.push({ key: 'h' + x.i, hero: x.id, name: x.name, sub: x.wp.name + ' · level ' + x.lvl, total: v, dps: v / t, got: x.got.slice(), kills: h.slain['h' + x.i] || 0, used: x.used, ult: x.ult.name, mended: x.mended, warded: x.warded, held: x.held, slows: x.slows, help: x.help, fights: x.fights,
       beside: h.heroes.filter(function (y) { return y !== x && Math.abs(y.home - x.home) <= HD.beside; }).length }); });
     h.defList.forEach(function (x) { if (x.key === 'frost') return; var v = h.dmg[x.key] || 0; rows.push({ key: x.key, def: x.key, name: x.def.name, sub: 'Defence · level ' + x.lvl, total: v, dps: v / t, kills: h.slain[x.key] || 0 }); });
     rows.sort(function (a, b) { return b.total - a.total; });

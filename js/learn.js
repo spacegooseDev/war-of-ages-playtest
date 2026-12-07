@@ -127,6 +127,7 @@
     }
     if (dealt > 0) { var t = top('dealt'), p = pct(t.dealt, dealt); out.push(nm(t.id) + ' did ' + p + '% of your damage' + (p >= 55 && rows.length > 1 ? ', so the fight leans on keeping ' + nm(t.id) + ' alive.' : '.')); }
     if (taken > 0) { var k = top('taken'); out.push(nm(k.id) + ' took ' + pct(k.taken, taken) + '% of the damage' + (k.alive ? '.' : ' and fell.')); }
+    if (result.worst && taken > 0) out.push('The enemy that hurt you most: ' + result.worst.name + ', with ' + Math.round(result.worst.share * 100) + '% of the damage your team took.');
     if (taken + blocked > 0) out.push('Defense and shields stopped ' + pct(blocked, taken + blocked) + '% of what came at your team.');
     out.push(healed > 0 ? 'Healing and shields made up for ' + W.fmt(healed) + ' damage, against ' + W.fmt(taken) + ' taken.' : 'Nobody healed in this fight.');
     return out;
