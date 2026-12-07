@@ -256,6 +256,8 @@
     out.borders.forEach(function (b) { notes.push('New profile border: ' + D.borders.filter(function (x) { return x.id === b; })[0].name); });
     if (win && UI.canSummon()) notes.push('You have enough base material for a full summon.');
     if (win && out.firstClear && !stage.hard && stage.ch === 1 && stage.st === D.learn.hand && !S.d.settings.autoFree) notes.push('The Auto button is open. In a fight it now picks skills for you, and you can switch it off at any time.');
+    (out.gifts || []).forEach(function (g) { notes.push('A gift: ' + g.name + ' (' + D.rarity[g.rarity].name + ', tier ' + g.tier + '). It is in your bag.'); });
+    if (out.autoSold) notes.push('Sold ' + out.autoSold.n + (out.autoSold.n === 1 ? ' junk piece' : ' junk pieces') + ' for ' + W.fmt(out.autoSold.silver) + ' Silver, by your junk rules.');
     notes.forEach(function (t) { inner.appendChild(h('div.res-note', null, UI.icon('flag', 18), h('span', { text: t }))); });
 
     var nx = win ? nextAfter(stage) : null, acts = h('div.res-actions');
@@ -264,9 +266,60 @@
     acts.appendChild(UI.btn(win ? 'Again' : 'Try again', win && nx ? 'dark' : 'gold big', function () { o.replay(); }, { icon: 'auto' }));
     if (!win) acts.appendChild(UI.btn('Heroes', 'dark', leave(function () { UI.go('heroes'); }), { icon: 'heroes' }));
     acts.appendChild(UI.btn('Camp', 'dark', leave(function () { UI.go('camp'); }), { icon: 'home' }));
-    box.appendChild(h('div.res-foot', null, acts));
+    var foot = h('div.res-foot', null, acts);
+    box.appendChild(foot);
+    /* auto continue: opens when chapter 3 is finished; the switch chooses the next stage or the same one again */
+    var contT = null, contEl = null;
+    function contStop() { if (contT) { clearInterval(contT); contT = null; } }
+    function contGo(mode) {
+      contStop(); if (!win || !mode) return;
+      if (out.itemSold) { contEl.textContent = 'Stopped: your bag is full.'; return; }
+      if (mode === 'next' && !nx) { contEl.textContent = 'Stopped: there is no next stage open.'; return; }
+      var left = 3;
+      function tick() {
+        if (!box.isConnected) { contStop(); return; }
+        if (document.querySelector('.unlock-full')) return;     /* wait until the unlock notice is closed */
+        if (left <= 0) { contStop(); if (mode === 'again') o.replay(); else { W.Battle.stop(); W.Battle.start(D.stage(nx.ch, nx.st, nx.hard), o.team); } return; }
+        contEl.textContent = (mode === 'again' ? 'The same stage again in ' : 'The next stage in ') + left + '. Tap anywhere to stop.'; left--;
+      }
+      tick(); contT = setInterval(tick, 1000);
+    }
+    if (win && S.contOpen()) {
+      var modes = [['', 'Off'], ['next', 'Next stage'], ['again', 'Again']], seg = h('div.cont-seg');
+      contEl = h('div.tiny.gold.cont-msg', { text: ' ' });
+      var drawSeg = function () {
+        seg.textContent = '';
+        modes.forEach(function (m) { seg.appendChild(UI.btn(m[1], (S.d.settings.cont || '') === m[0] ? 'gold sm' : 'dark sm', function () { S.d.settings.cont = m[0]; S.save(); UI.sfx('ui_tap'); contEl.textContent = ' '; drawSeg(); contGo(m[0]); })); });
+      };
+      drawSeg();
+      foot.insertBefore(h('div.cont-row', null, h('b.small', { text: 'Auto continue' }), seg, contEl), acts);
+      /* any tap outside the three choices stops the countdown for this result */
+      box.addEventListener('pointerdown', function (ev) { if (contT && !(ev.target.closest && ev.target.closest('.cont-seg'))) { contStop(); contEl.textContent = 'Stopped. Tap Next stage or Again to carry on.'; } });
+    }
     o.host.appendChild(box);
+    /* what this win opened or gave, as full-screen notices */
+    var cards = [];
+    (out.unlocks || []).forEach(function (k) { var u = D.unlocks[k]; if (u) cards.push({ kind: 'Unlocked', name: u.name, text: u.text, icon: u.icon }); });
+    if (out.unlockedChapter) cards.push({ kind: 'Unlocked', name: 'Chapter ' + out.unlockedChapter + ': ' + D.chapters[out.unlockedChapter - 1].name, text: 'A new chapter is open on the Campaign map.', icon: 'flag' });
+    if (out.unlockedHard) cards.push({ kind: 'Unlocked', name: 'Hard mode, chapter ' + stage.ch, text: 'The same ten stages with stronger enemies and better gear.', icon: 'skull' });
+    if (out.gifts && out.gifts.length) cards.push({ kind: 'A gift', name: (({ 2: 'Two', 3: 'Three', 4: 'Four' })[out.gifts.length] || out.gifts.length) + ' ' + D.rarity[out.gifts[0].rarity].name + ' pieces of gear', icon: 'crown',
+      text: out.gifts.map(function (g) { return g.name; }).join(', ') + '. They are in your bag: put them on from the Heroes screen.' });
+    if (cards.length) UI.unlocked(cards);
+    if (win && S.contOpen()) contGo(S.d.settings.cont || '');
     return box;
+  };
+  /* A full-screen notice for something that has just opened, or a gift. Several are shown one after another. */
+  UI.unlocked = function (cards) {
+    var i = 0, el = h('div.unlock-full');
+    function draw() {
+      var c = cards[i]; el.textContent = '';
+      el.appendChild(h('div.unlock-in', null,
+        h('div.unlock-kind', { text: c.kind }), h('div.unlock-ic', null, UI.icon(c.icon, 72)), h('div.unlock-name', { text: c.name }), h('p.unlock-text', { text: c.text }),
+        cards.length > 1 ? h('div.tiny.dim', { text: (i + 1) + ' of ' + cards.length }) : null,
+        UI.btn(i < cards.length - 1 ? 'Next' : 'Got it', 'gold big', function () { i++; if (i < cards.length) { UI.sfx('level_up'); draw(); } else el.remove(); })));
+    }
+    draw(); document.body.appendChild(el); UI.sfx('level_up');
+    return el;
   };
 
   /* ================= Profile ================= */

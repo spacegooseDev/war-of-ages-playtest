@@ -322,7 +322,7 @@
     D.rarityOrder.forEach(function (r) { j[r] = W.clamp(Math.round(j[r]) || 0, 0, D.gearTiers); });
     j.upgraded = !!j.upgraded; return j;
   };
-  S.junk = function () { var j = S.junkRules(); return S.d.items.filter(function (it) { return !it.on && it.tier <= j[it.rarity] && (j.upgraded || !it.lvl); }); };
+  S.junk = function () { var j = S.junkRules(); return S.d.items.filter(function (it) { return !it.on && !it.gift && it.tier <= j[it.rarity] && (j.upgraded || !it.lvl); }); };   /* a gift is never junk */
   S.sellJunk = function () {
     var list = S.junk(), total = 0; if (!list.length) return { n: 0, silver: 0 };
     list.forEach(function (it) { total += S.sellValue(it); });
@@ -380,10 +380,22 @@
   function pickRarity(table, r) { var x = r(), acc = 0; for (var i = 0; i < D.rarityOrder.length; i++) { acc += table[D.rarityOrder[i]]; if (x < acc) return D.rarityOrder[i]; } return 'common'; }
   /* Auto in the Campaign opens once the early stages have been played by hand. Testers can open it at once. */
   S.autoOpen = function () { return !!S.d.settings.autoFree || !!S.d.settings.unlockAll || S.cleared(1, D.learn.hand, false); };
+  S.autoSellOpen = function () { return !!S.d.settings.unlockAll || S.chapterCleared(1, false); };
+  S.maxOpen = function () { return !!S.d.settings.unlockAll || S.chapterCleared(2, false); };
+  S.contOpen = function () { return !!S.d.settings.unlockAll || S.chapterCleared(3, false); };
+  S.unlockState = function () { return { auto: S.autoOpen(), horde: S.hordeUnlocked(), autosell: S.autoSellOpen(), max: S.maxOpen(), cont: S.contOpen() }; };
+  /* Every training step, or every upgrade step, that can be paid for. */
+  S.trainMax = function (id) {
+    var n = 0, cost = 0, info;
+    while (n < 200 && (info = S.trainInfo(id)).ok) { S.d.silver -= info.cost; S.d.heroes[id].lvl++; S.d.heroes[id].xp = 0; n++; cost += info.cost; }
+    if (n) S.save(); return { n: n, cost: cost };
+  };
+  S.upgradeMax = function (itemId) { var n = 0, boosted = 0, r; while (n < 30 && (r = S.upgrade(itemId))) { n++; if (r.boosted) boosted++; } return { n: n, boosted: boosted }; };
   S.applyResult = function (stage, result, team, r) {
     r = r || rnd;
     var d = S.d, st = d.stages[stage.key] || (d.stages[stage.key] = { stars: 0, clears: 0 });
-    var out = { win: result.win, stars: result.stars, firstClear: false, newBest: false, silver: 0, mats: {}, heroXp: 0, levelUps: [], accountUps: 0, item: null, itemSold: 0, borders: [], unlockedHard: false, unlockedChapter: 0 };
+    var out = { win: result.win, stars: result.stars, firstClear: false, newBest: false, silver: 0, mats: {}, heroXp: 0, levelUps: [], accountUps: 0, item: null, itemSold: 0, borders: [], unlockedHard: false, unlockedChapter: 0, gifts: [], unlocks: [], autoSold: null };
+    var ub = S.unlockState();
     var bordersBefore = D.borders.filter(function (b) { return S.borderUnlocked(b.id); }).map(function (b) { return b.id; });
     var hardBefore = S.hardOpen(stage.ch), R = D.rewards;
     /* losses in a row on one stage, for the advice after a fight */
@@ -408,6 +420,17 @@
       var it = S.makeItem(r, { tier: stage.tier, rarity: rarity });
       if (S.freeItems().length >= D.inventoryMax) { out.itemSold = S.sellValue(it); d.silver += out.itemSold; out.item = it; }
       else out.item = S.addItem(it);
+      /* a gift for this stage, once (so a save from before 0.9.0 can still collect it by winning the stage again) */
+      if (!stage.hard) D.gifts.forEach(function (g) {
+        if (g.ch !== stage.ch || g.st !== stage.st) return;
+        var gk = g.ch + '-' + g.st; d.gifts = d.gifts || {}; if (d.gifts[gk]) return; d.gifts[gk] = 1;
+        g.slots.forEach(function (sl) { var gi = S.makeItem(r, { slot: sl, set: g.set, rarity: g.rarity, tier: g.tier }); gi.gift = true; out.gifts.push(S.addItem(gi)); });
+      });
+      /* selling junk after the battle, when the player has switched it on */
+      if (d.settings.autoSell && S.autoSellOpen()) {
+        var jl = S.junk(), jt = 0; jl.forEach(function (x) { jt += S.sellValue(x); });
+        if (jl.length) { d.silver += jt; d.items = d.items.filter(function (x) { return jl.indexOf(x) < 0; }); out.autoSold = { n: jl.length, silver: jt, item: jl.indexOf(out.item) >= 0 }; }
+      }
     } else {
       out.silver = Math.round(stage.silver * 0.15);
       out.heroXp = Math.round(D.stageHeroXp(stage.ch, stage.st, stage.hard) * 0.25);
@@ -419,6 +442,7 @@
     for (var mk in out.mats) d.mats[mk] = (d.mats[mk] || 0) + out.mats[mk];
     D.borders.forEach(function (b) { if (bordersBefore.indexOf(b.id) < 0 && S.borderUnlocked(b.id)) out.borders.push(b.id); });
     if (!hardBefore && S.hardOpen(stage.ch)) { out.unlockedHard = true; if (stage.ch < D.chapters.length) out.unlockedChapter = stage.ch + 1; }
+    var ua = S.unlockState(); for (var uk in ua) if (ua[uk] && !ub[uk]) out.unlocks.push(uk);
     S.save();
     return out;
   };

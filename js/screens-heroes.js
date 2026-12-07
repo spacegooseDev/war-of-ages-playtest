@@ -122,6 +122,7 @@
       h('div.tiny.dim', { style: 'margin:3px 0 8px', text: lvl >= D.maxLevel ? 'This hero cannot grow further.' : W.fmt(S.d.heroes[id].xp) + ' / ' + W.fmt(D.xpToNext(lvl)) + ' experience. Heroes grow by fighting.' }),
       h('div.row.wrap', null,
         UI.btn('Train', tr.ok ? 'gold' : 'dark', function () { if (S.train(id)) { UI.sfx('level_up'); UI.toast(d.name + ' is now level ' + S.level(id) + '.'); UI.refresh(); } }, { icon: 'upgrade', cost: tr.cost ? { icon: 'silver', n: tr.cost } : null, off: !tr.ok, why: tr.why }),
+        S.maxOpen() ? UI.btn('Max', tr.ok ? 'gold' : 'dark', function () { var r = S.trainMax(id); if (r.n) { UI.sfx('level_up'); UI.toast(d.name + ' is now level ' + S.level(id) + ', for ' + W.fmt(r.cost) + ' Silver.'); UI.refresh(); } }, { icon: 'upgrade', off: !tr.ok, why: tr.why }) : null,
         UI.btn(inTeam ? 'In the team' : 'Add to team', inTeam ? 'dark' : 'dark', function () {
           var t = S.d.team.slice();
           if (inTeam) { if (t.length <= 1) { UI.toast('The team needs at least one hero.', true); return; } t.splice(t.indexOf(id), 1); }
@@ -173,6 +174,9 @@
       acts.appendChild(UI.btn(it.lvl >= D.gearMaxLevel ? 'Fully upgraded' : 'Upgrade', up.ok ? 'gold' : 'dark', function () {
         var r = S.upgrade(itemId); if (!r) return;
         UI.sfx('upgrade'); if (r.boosted) UI.toast('+' + r.lvl + '! ' + D.statNames[r.boosted] + ' bonus grew.'); redraw(); }, { icon: 'upgrade', cost: up.cost ? { icon: 'silver', n: up.cost } : null, off: !up.ok, why: up.why }));
+      if (S.maxOpen() && it.lvl < D.gearMaxLevel) acts.appendChild(UI.btn('Max', up.ok ? 'gold' : 'dark', function () {
+        var r = S.upgradeMax(itemId); if (!r.n) return;
+        UI.sfx('upgrade'); UI.toast(r.n + (r.n === 1 ? ' step' : ' steps') + ' bought: now +' + S.item(itemId).lvl + '.'); redraw(); }, { icon: 'upgrade', off: !up.ok, why: up.why }));
       if (o.heroId && it.on !== o.heroId) acts.appendChild(UI.btn('Put on ' + D.heroes[o.heroId].name, 'gold', function () { S.equip(o.heroId, itemId); UI.sfx('equip'); m.close(); }, { icon: 'check' }));
       if (!o.heroId && !it.on) acts.appendChild(UI.btn('Give to a hero', 'dark', function () { m.close(); chooseHero(itemId); }, { icon: 'heroes' }));
       if (it.on) acts.appendChild(UI.btn('Take off', 'dark', function () { S.unequip(itemId); UI.sfx('equip'); m.close(); }, { icon: 'minus' }));
@@ -231,6 +235,10 @@
       body.push(h('div.junk-row', null, h('div.grow', null, h('b', { text: 'Upgraded pieces' }),
           h('div.tiny.dim', { text: j.upgraded ? 'On: pieces you paid to upgrade are sold too.' : 'Off: a piece with any upgrade is kept.' })),
         UI.btn(j.upgraded ? 'On' : 'Off', j.upgraded ? 'gold sm' : 'dark sm', function () { j.upgraded = !j.upgraded; S.save(); redraw(); })));
+      var asOpen = S.autoSellOpen(), asOn = asOpen && !!S.d.settings.autoSell;
+      body.push(h('div.junk-row', null, h('div.grow', null, h('b', { text: 'Sell junk after each battle' }),
+          h('div.tiny.dim', { text: !asOpen ? 'Opens when you finish chapter 1.' : asOn ? 'On: after every win, whatever matches these rules is sold.' : 'Off: junk is sold only when you tap Sell junk.' })),
+        UI.btn(asOn ? 'On' : 'Off', asOn ? 'gold sm' : 'dark sm', function () { if (!asOpen) { UI.sfx('ui_error'); UI.toast('Opens when you finish chapter 1.', true); return; } S.d.settings.autoSell = !S.d.settings.autoSell; S.save(); redraw(); })));
       body.push(h('div.res-note', { style: 'margin-top:8px' }, UI.icon('trash', 18),
         h('span', { text: list.length ? 'Right now these rules pick ' + pieces(list.length) + ' worth ' + W.fmt(silverOf(list)) + ' Silver.' : 'Right now nothing in the bag matches these rules.' })));
       return body;

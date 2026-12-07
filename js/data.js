@@ -577,6 +577,14 @@
 
   /* ---------- Patch notes: what changed in each build, newest first. Shown from the camp and from Settings. ---------- */
   D.patchNotes = [
+    { v: '0.9.0', date: '6 Dec 2026', title: 'Unlocks, gifts and less tapping', items: [
+      'When something new opens you now get a full-screen notice: Auto, Horde Defense, a new chapter, Hard mode and the three unlocks below.',
+      'Beating the 1-5 boss gives two Legendary pieces of gear, and finishing chapter 1 gives a full Epic set. Already past them? Win those stages once more to collect.',
+      'Finishing chapter 1 opens "Sell junk after each battle". The switch is in Gear, under Junk rules.',
+      'Finishing chapter 2 opens a Max button on gear upgrades and on hero training: it buys every step you can pay for.',
+      'Finishing chapter 3 opens auto continue: a switch on the results screen starts the next stage, or the same one again, by itself. It stops on a loss or a full bag.',
+      'Gear upgrades and hero training now cost half as much again.'
+    ] },
     { v: '0.8.1', date: '6 Dec 2026', title: 'Campaign fights, easier to read', items: [
       'Buffs and debuffs are bigger. A buff sits on a green plate with an arrow up, a debuff on a red plate with an arrow down, and each shows how many turns it has left.',
       'A new button in a fight (the scroll, next to pause) opens a guide: what is on every fighter right now, and what each buff and debuff does. The fight waits while you read.',
@@ -661,8 +669,22 @@
     var lvl = D.stageLevel(ch, st, hard);
     return Math.round((hard ? 0.5 : 0.95) * D.xpToNext(lvl));
   };
-  D.levelCost = function (lvl) { return Math.max(20, Math.round(0.6 * D.xpToNext(lvl) / 5) * 5); };
-  D.gearCost = function (tier, rarity, lvl) { return Math.round(30 * (0.6 + 0.4 * tier) * D.rarity[rarity].gear * Math.pow(lvl + 1, 1.35) / 5) * 5; };
+  D.costUp = 1.5;   /* stand-in: training and gear upgrades cost half as much again since 0.9.0 */
+  D.levelCost = function (lvl) { return Math.max(30, Math.round(D.costUp * 0.6 * D.xpToNext(lvl) / 5) * 5); };
+  D.gearCost = function (tier, rarity, lvl) { return Math.round(D.costUp * 30 * (0.6 + 0.4 * tier) * D.rarity[rarity].gear * Math.pow(lvl + 1, 1.35) / 5) * 5; };
+  /* Gifts for winning a Campaign stage on normal, given once. Stand-ins: the tiers, the slots and the sets. */
+  D.gifts = [
+    { ch: 1, st: 5, rarity: 'legendary', tier: 2, set: 'raider', slots: ['weapon', 'armor'] },
+    { ch: 1, st: 10, rarity: 'epic', tier: 3, set: 'shieldwall', slots: ['weapon', 'helm', 'armor', 'charm'] }
+  ];
+  /* What opens as the Campaign is played. Each gets a full-screen notice the moment it opens. */
+  D.unlocks = {
+    auto: { name: 'Auto', icon: 'auto', text: 'In a fight the Auto button now picks skills for you. Switch it on or off at any time, top right.' },
+    horde: { name: 'Horde Defense', icon: 'shield', text: 'A second battle mode for the same heroes: hold the gate against a horde. It is on the Camp and under Campaign.' },
+    autosell: { name: 'Sell junk after each battle', icon: 'trash', text: 'A new switch sells junk gear by itself after every win. Turn it on in Gear, under Junk rules.' },
+    max: { name: 'Upgrade to max', icon: 'upgrade', text: 'Gear upgrades and hero training now have a Max button. It buys every step you can pay for in one tap.' },
+    cont: { name: 'Auto continue', icon: 'play', text: 'After a win, a switch on the results screen starts the next fight by itself: the next stage, or the same one again.' }
+  };
   D.sellValue = function (tier, rarity, lvl) { return Math.round(40 * tier * D.rarity[rarity].gear * (1 + 0.5 * lvl)); };
   D.accountXpFor = function (lvl) { return Math.round(90 * Math.pow(lvl, 1.45)); };
   /* ---------- Summoning ----------
