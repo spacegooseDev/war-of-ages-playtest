@@ -309,14 +309,14 @@
     return box;
   };
   /* A full-screen notice for something that has just opened, or a gift. Several are shown one after another. */
-  UI.unlocked = function (cards) {
+  UI.unlocked = function (cards, done) {
     var i = 0, el = h('div.unlock-full');
     function draw() {
       var c = cards[i]; el.textContent = '';
       el.appendChild(h('div.unlock-in', null,
         h('div.unlock-kind', { text: c.kind }), h('div.unlock-ic', null, UI.icon(c.icon, 72)), h('div.unlock-name', { text: c.name }), h('p.unlock-text', { text: c.text }),
         cards.length > 1 ? h('div.tiny.dim', { text: (i + 1) + ' of ' + cards.length }) : null,
-        UI.btn(i < cards.length - 1 ? 'Next' : 'Got it', 'gold big', function () { i++; if (i < cards.length) { UI.sfx('level_up'); draw(); } else el.remove(); })));
+        UI.btn(i < cards.length - 1 ? 'Next' : 'Got it', 'gold big', function () { i++; if (i < cards.length) { UI.sfx('level_up'); draw(); } else { el.remove(); if (done) done(); } })));
     }
     draw(); document.body.appendChild(el); UI.sfx('level_up');
     return el;

@@ -70,7 +70,7 @@
     var st = o.stage, rnd = W.rng(o.seed || 1), n = o.heroes.length, aura = 0, lv = 0, tw = o.towers == null ? 1 : o.towers;
     var h = { stage: st, t: 0, over: null, events: [], quiet: !!o.quiet, auto: o.auto || null, focus: 0, uid: 0, rnd: rnd,
       foes: [], shots: [], zones: [], kills: 0, total: st.total, dmg: {}, defs: {}, defList: [], vuln: 0, tick: 0, moves: 0, autoAt: 0, arrAt: 0,
-      towers: tw, hall: o.hall || 0, pick: o.pick === 'ask' ? 'ask' : 'auto', offer: null, offers: 0, picks: [], fallen: 0,
+      towers: tw, hall: o.hall || 0, pick: o.pick === 'ask' ? 'ask' : 'auto', offer: null, offers: 0, picks: [], slain: {}, fallen: 0,
       team: { haste: 0, hasteT: 0, might: 0, mightT: 0, gate: 0, gateT: 0, slow: 0, slowT: 0 } };
     o.heroes.forEach(function (s) { aura = Math.max(aura, s.aura || 0); lv += s.lvl; });
     /* the places the player chose; if any is missing, taken twice or not allowed, the heroes are spread along the wall */
@@ -84,7 +84,7 @@
       var ult = HD.ults[s.id] || HD.roles[s.role].special;
       return { i: i, id: s.id, name: s.name, role: s.role, weapon: s.weapon, wp: HD.weapons[s.weapon], atk: s.atk * (1 + aura), def: s.def, crit: s.crit / 100,
         lvl: s.wlvl || 1, place: places[i], s: home, home: home, back: back, moving: false, rest: 0, movedAt: -9, cd: 0.5 + 0.3 * i, target: 0, busy: 0, atkT: -9, atkDur: 0.7,
-        charge: start, on: 0, ult: ult, spec: ult, melee: melee, fights: !(back && melee), style: style, help: s.help != null ? s.help : (s.role === 'support' ? 'mend' : ''),
+        charge: start, on: 0, ult: ult, spec: ult, melee: melee, fights: !(back && melee), mended: 0, used: 0, slows: 0, style: style, help: s.help != null ? s.help : (s.role === 'support' ? 'mend' : ''),
         wide: style === 'cleave' ? HD.styles.cleave.wide : HD.weapons[s.weapon].wide, lean: style === 'cleave' ? HD.styles.cleave.lean : HD.lean,
         sk: {}, got: [], hits: 0, haste: 0, might: 0 };
     });
@@ -149,7 +149,7 @@
   }
   function die(h, f, src) {
     if (f.dead) return;
-    f.dead = true; f.hp = 0; h.kills++;
+    f.dead = true; f.hp = 0; h.kills++; if (src) h.slain[src] = (h.slain[src] || 0) + 1;
     if (h.focus === f.uid) h.focus = 0;
     ev(h, 'die', { uid: f.uid, src: src });
     if (f.big) fallen(h);
@@ -332,9 +332,9 @@
     var S = HD.skills, sl = 0, hold = 0;
     if (x.help === 'chill') { sl = HD.helps.chill.slow * (x.back ? HD.towerHelp : 1); hold = HD.helps.chill.hold; }
     if (x.sk.frost && S.frost.slow > sl) { sl = S.frost.slow; hold = S.frost.hold; }
-    if (sl) { if (f.big) sl *= 0.5; if (sl >= f.slow) { f.slow = sl; f.slowT = Math.max(f.slowT, hold); } }
+    if (sl) { if (f.big) sl *= 0.5; if (sl >= f.slow) { if (f.slowT <= 0) x.slows++; f.slow = sl; f.slowT = Math.max(f.slowT, hold); } }
     if (!main) return;
-    if (x.sk.stagger && ++x.hits % S.stagger.every === 0) f.stun = Math.max(f.stun, S.stagger.stun * (f.big ? 0.5 : 1));
+    if (x.sk.stagger && ++x.hits % S.stagger.every === 0) { f.stun = Math.max(f.stun, S.stagger.stun * (f.big ? 0.5 : 1)); ev(h, 'proc', { key: 'stagger', uid: f.uid }); }
     if (x.sk.shove && !f.big) f.d = Math.min(1, f.d + S.shove.push);
   }
   function landHero(h, sh) {
@@ -468,10 +468,10 @@
     var x = h.heroes[i]; if (!x || x.charge < 1 || h.over || h.offer) return false;
     var u = x.ult, k = u.kind, g = h.gate, src = 'h' + x.i, raw = blowOf(h, x) * (u.dmg || 0), list = null, uids = null, f, j, t;
     if (k === 'blast' || k === 'strike' || k === 'rain') { list = zone(h, x, u); if (!list.length) return false; }
-    x.charge = 0;
+    x.charge = 0; x.used++;
     if (k === 'fury') { x.on = u.dur; x.cd = Math.min(x.cd, 0.1); }
     else if (k === 'hold') x.on = u.dur;
-    else if (k === 'mend') g.hp = Math.min(g.max, g.hp + u.heal * g.max);
+    else if (k === 'mend') { t = g.hp; g.hp = Math.min(g.max, g.hp + u.heal * g.max); x.mended += g.hp - t; }
     else if (k === 'shield') { g.ward = u.amt * g.max; g.wardT = h.t + u.dur; x.on = u.dur; }
     else if (k === 'team') {
       x.on = u.dur;
@@ -482,7 +482,7 @@
       if (!f) { list.sort(function (a, b) { return b.hp - a.hp; }); f = list[0]; }
       uids = [f.uid];
       hurt(h, f, raw, u.pierce || 0, src, true, 'ult');
-      if (f.dead) { if (u.mend) g.hp = Math.min(g.max, g.hp + u.mend * g.max); }
+      if (f.dead) { if (u.mend) { t = g.hp; g.hp = Math.min(g.max, g.hp + u.mend * g.max); x.mended += g.hp - t; } }
       else if (u.stun) f.stun = Math.max(f.stun, u.stun * (f.big ? 0.5 : 1));
     } else if (k === 'rain') {
       list.sort(function (a, b) { return (b.stand ? 1 : 0) - (a.stand ? 1 : 0) || a.d - b.d; });
@@ -657,16 +657,20 @@
       x = h.heroes[i];
       if (x.help === 'mend') mend += x.atk * HD.mend * (1 + 0.25 * (x.lvl - 1)) * (x.back ? HD.towerHelp : 1) * (x.sk.salve ? 1 + HD.skills.salve.amt : 1);
     }
-    if (mend && g.hp < g.max) g.hp = Math.min(g.max, g.hp + mend * dt);
+    if (mend && g.hp < g.max) {
+      var was = g.hp; g.hp = Math.min(g.max, g.hp + mend * dt);
+      for (i = 0; i < h.heroes.length; i++) { x = h.heroes[i]; if (x.help === 'mend') x.mended += (g.hp - was) * x.atk * HD.mend * (1 + 0.25 * (x.lvl - 1)) * (x.back ? HD.towerHelp : 1) * (x.sk.salve ? 1 + HD.skills.salve.amt : 1) / mend; }
+    }
     if (h.qi >= h.queue.length && !h.foes.length) { h.over = 'win'; ev(h, 'end', { win: true }); }
   }
 
   function result(h) {
     var g = Math.max(0, h.gate.hp / h.gate.max), win = h.over === 'win', rows = [], t = Math.max(1, h.t);
-    h.heroes.forEach(function (x) { var v = h.dmg['h' + x.i] || 0; rows.push({ key: 'h' + x.i, hero: x.id, name: x.name, sub: x.wp.name + ' · level ' + x.lvl, total: v, dps: v / t, got: x.got.slice() }); });
-    h.defList.forEach(function (x) { if (x.key === 'frost') return; var v = h.dmg[x.key] || 0; rows.push({ key: x.key, def: x.key, name: x.def.name, sub: 'Defence · level ' + x.lvl, total: v, dps: v / t }); });
+    h.heroes.forEach(function (x) { var v = h.dmg['h' + x.i] || 0; rows.push({ key: 'h' + x.i, hero: x.id, name: x.name, sub: x.wp.name + ' · level ' + x.lvl, total: v, dps: v / t, got: x.got.slice(), kills: h.slain['h' + x.i] || 0, used: x.used, ult: x.ult.name, mended: x.mended, slows: x.slows, help: x.help, fights: x.fights,
+      beside: h.heroes.filter(function (y) { return y !== x && Math.abs(y.home - x.home) <= HD.beside; }).length }); });
+    h.defList.forEach(function (x) { if (x.key === 'frost') return; var v = h.dmg[x.key] || 0; rows.push({ key: x.key, def: x.key, name: x.def.name, sub: 'Defence · level ' + x.lvl, total: v, dps: v / t, kills: h.slain[x.key] || 0 }); });
     rows.sort(function (a, b) { return b.total - a.total; });
-    return { win: win, stars: win ? (g >= HD.stars[0] ? 3 : g >= HD.stars[1] ? 2 : 1) : 0, gate: g, time: h.t, rows: rows, kills: h.kills, total: h.total, moves: h.moves,
+    return { win: win, stars: win ? (g >= HD.stars[0] ? 3 : g >= HD.stars[1] ? 2 : 1) : 0, gate: g, time: h.t, rows: rows, kills: h.kills, total: h.total, moves: h.moves, gateMax: h.gate.max,
       fallen: h.fallen, picks: h.picks.map(function (p) { return { hero: h.heroes[p.i].id, key: p.key }; }) };
   }
   /* Play a whole fight without a screen. Used by the balance checks. */

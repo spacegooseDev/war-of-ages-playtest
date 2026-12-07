@@ -25,6 +25,37 @@
     var d = D.heroes[id], wp = weaponOf(id), sk = H.styleOf(id), st = HD.styles[sk], hp = HD.helps[H.helpOf(id)];
     return (st ? 'Fights at the wall with a blade. ' + st.name + ': ' + st.text + (sk === 'duel' ? ' Holds the lane they stand in.' : '') : wp.text + ' ' + wp.cover) + ' ' + (hp ? hp.text : HD.roles[d.role].text);
   }
+  var HELP_SAY = { mend: 'Mends the gate', haste: 'Quickens the heroes beside them', might: 'Emboldens the heroes beside them', chill: 'Slows what their spells hit' };
+  var ULT_HOW = 'It fills up during the fight. When {n}\'s picture at the left of the screen glows gold and says READY, tap the picture to set it off. With Auto on, the heroes set them off themselves.';
+  /* what a hero does from one place, in a few words. strikes is false when they do not fight from there */
+  function jobAt(id, place) {
+    var wk = HD.heroWeapon[id] || 'blade', melee = H.melee(wk), tower = place >= NW, sk = H.styleOf(id), hk = H.helpOf(id), n = H.lanesFrom(wk, place, sk).length;
+    var fight = tower && melee ? '' : melee ? (sk === 'cleave' ? 'Holds this lane and cuts into the lanes beside it' : sk === 'duel' ? 'Holds this lane, one enemy at a time' : 'Holds this lane')
+      : 'Shoots down ' + (n >= HD.lanes ? 'every lane' : plural(n, 'lane', 'lanes'));
+    return { strikes: !!fight, help: hk, text: (fight ? fight + '.' : 'Does not strike from a tower.') + (hk ? ' ' + HELP_SAY[hk] + (tower ? ', ' + Math.round((HD.towerHelp - 1) * 100) + '% more from a tower' : '') + '.' : '') };
+  }
+  function heroHelp(id, place) {
+    var d = D.heroes[id], wp = weaponOf(id), sp = specOf(id), jb = jobAt(id, place), m;
+    m = UI.modal({ title: d.name, cls: 'hd-helpmodal', body: h('div.hd-help', null,
+      h('div.small.dim', { text: UI.roleName(d.role) + ' · ' + wp.name + ' ' + wlvl(id) }),
+      h('div.hd-help-h', { text: place >= NW ? 'From this tower' : 'From this place on the wall' }), h('p' + (jb.strikes ? '' : '.idle'), { text: jb.text }),
+      h('div.hd-help-h', { text: 'How they fight' }), h('p', { text: heroLine(id) }),
+      h('div.hd-help-h', { text: 'Ultimate' }),
+      h('div.hd-help-ult', null, h('span.hd-help-ic', null, UI.icon(sp.icon, 30)), h('div', null, h('b', { text: sp.name }), h('p', { text: sp.text }))),
+      h('p.dim', { text: ULT_HOW.replace('{n}', d.name) })),
+      actions: [UI.btn('Done', 'gold', function () { m.close(); })] });
+  }
+  function wallHelp(posts) {
+    var m, body = h('div.hd-help'), rows = [
+      ['shield', 'Five places on the wall', 'A blade or a spear holds the lane it stands in. A bow, a spell or thrown axes shoot down the lanes near them.'],
+      ['guard', 'Three towers behind it', 'A bow, a spell or thrown axes aim down every lane from a tower, but cannot hit what stands right under the wall.'],
+      ['heal', 'Support heroes', 'They help ' + Math.round((HD.towerHelp - 1) * 100) + '% more from a tower. One with a blade or a spear does not strike from there: they only help.'],
+      ['upgrade', 'Weapon levels', 'The number after a weapon is its level in this mode: 1 plus the hero\'s rank. Each level adds ' + Math.round(HD.lvlDmg * 100) + '% damage; levels 3 and 5 add a new trick.'],
+      ['crown', 'Ultimates', 'Every hero has one big move. It fills up during the fight. When a hero\'s picture glows gold and says READY, tap the picture.'],
+      ['plus', 'Moving heroes', 'Tap a hero, then a place. Press and hold a hero (or right click) to open their page.' + (posts < HD.places.length ? ' Build Hero posts in the stronghold to bring a ' + (posts + 1) + 'th hero.' : '')]];
+    rows.forEach(function (r) { body.appendChild(h('div.hd-help-row', null, h('span.hd-help-ic', null, UI.icon(r[0], 24)), h('div', null, h('b', { text: r[1] }), h('p', { text: r[2] })))); });
+    m = UI.modal({ title: 'How the wall works', cls: 'hd-helpmodal', body: body, actions: [UI.btn('Done', 'gold', function () { m.close(); })] });
+  }
   function wlvl(id) { return H.weaponLevel(S.rank(id)); }
   /* the lanes a wave comes down: a boss keeps to one lane of its side */
   function waveLanes(kind, side, elite) { var sd = HD.sides[side] || HD.sides.A; return HD.kinds[kind].boss || elite ? [sd.lanes[Math.floor(sd.lanes.length / 2)]] : sd.lanes; }
@@ -234,19 +265,23 @@
       h('span.tiny.dim', { text: selId ? 'Tap another place to move ' + D.heroes[selId].name + ' there, or a hero below to send them in instead.'
         : pick >= 0 ? 'Tap a hero below to stand them here.' : 'Five places along the wall, three towers behind it. Tap a hero, then a place, to move them.' }),
       selId ? UI.btn('Take ' + D.heroes[selId].name + ' off the wall', 'dark sm', function () { var w2 = wall.slice(); w2[pick] = null; S.setHordeWall(w2); pick = -1; UI.refresh(); }, { icon: 'minus' }) : null));
-    tp.appendChild(h('div.tiny.dim', { text: 'Held: a blade or a spear stands in that lane. Reached: only thrown or shot weapons cover it. Open: nothing can touch what comes down it until you move someone over.'
-      + ' A tower: a bow, a spell or thrown axes aim down every lane from there, but cannot hit what stands right under the wall. A Support hero helps ' + Math.round((HD.towerHelp - 1) * 100) + '% more from a tower; one with a blade or a spear does not strike from there.'
-      + (posts < HD.places.length ? ' Build Hero posts in the stronghold to bring a ' + (posts + 1) + 'th hero.' : '') + ' Press and hold a hero (or right click) to open their page.' }));
+    tp.appendChild(h('div.hd-legend', null,
+      h('span', null, h('i.hd-cover.held', { text: 'Held' }), 'a blade or a spear blocks that lane'),
+      h('span', null, h('i.hd-cover.reach', { text: 'Reached' }), 'only arrows, spells or axes cover it'),
+      h('span', null, h('i.hd-cover.open', { text: 'Open' }), 'nothing can touch what comes down it')));
     var tl = h('div.hd-teamlist');
-    wall.forEach(function (id) {
+    wall.forEach(function (id, place) {
       if (!id) return;
-      var d = D.heroes[id], wp = weaponOf(id), sp = specOf(id);
-      tl.appendChild(h('div.hd-teamrow', null, UI.icon(wp.icon, 20),
-        h('span', null, h('b', { text: d.name }), ' · ' + UI.roleName(d.role) + ' · ' + wp.name + ' ' + wlvl(id) + '. ',
-          h('span.dim', { text: heroLine(id) + ' Ultimate, ' + sp.name + ': ' + sp.text }))));
+      var d = D.heroes[id], wp = weaponOf(id), sp = specOf(id), jb = jobAt(id, place);
+      tl.appendChild(h('button.hd-teamrow', { type: 'button', onclick: function () { UI.sfx('ui_tap'); heroHelp(id, place); } },
+        h('span.hd-tr-ic', null, UI.icon(wp.icon, 22)),
+        h('span.hd-tr-main', null, h('b', { text: d.name }), h('span.dim', { text: ' · ' + wp.name + ' ' + wlvl(id) }), h('span.hd-tr-job' + (jb.strikes ? '' : '.idle'), { text: jb.text })),
+        h('span.hd-tr-ult', null, UI.icon(sp.icon, 18), h('span', null, h('i', { text: 'Ultimate' }), sp.name))));
     });
     tp.appendChild(tl);
-    if (team.length) tp.appendChild(h('div.tiny.dim', { style: 'margin-top:6px', text: 'The number after a weapon is its level in this mode: 1 plus the hero\'s rank. Each level adds ' + Math.round(HD.lvlDmg * 100) + '% damage; levels 3 and 5 add a new trick.' }));
+    tp.appendChild(h('div.row.between.wrap.hd-wallmore', null,
+      h('span.small.dim', { text: team.length ? 'Tap a hero\'s row to read what they do from that place, and their ultimate.' : 'Put a hero on the wall to begin.' }),
+      UI.btn('How the wall works', 'dark sm', function () { wallHelp(posts); }, { icon: 'scroll' })));
     var rest = S.ownedIds().filter(function (id) { return team.indexOf(id) < 0; }).sort(function (a, b) { return S.power(b) - S.power(a); });
     if (rest.length) {
       tp.appendChild(h('div.tiny.caps.gold', { style: 'margin:10px 0 4px', text: 'Not on the wall' }));
@@ -618,6 +653,8 @@
       case 'special':
         x = b.heroes[e.i]; p = heroPos(f, x);
         say(f, p[0], p[1] - U * 1.2, x.spec.name, e.id === 'hold' ? '#9fd8ea' : e.id === 'mend' ? '#a6d38c' : '#ffb070', 15);
+        banner(f, x.spec.name, x.name + '\'s ultimate');
+        if (!S.d.horde.ultTip && !f.ended && !f.paused) ultTip(f, e.i);
         sfx(f, e.id === 'mend' ? 'heal' : e.id === 'hold' ? 'block' : 'buff', { pitch: e.id === 'fury' ? 0.8 : 1 });
         x.upT = t;
         break;
@@ -657,10 +694,17 @@
         f.fx.push({ k: 'zap', pts: o, seed: (Math.random() * 1000) | 0, t0: t, t1: t + 0.28 });
         f.flashAt = f.real; sfx(f, 'stun', null, 0.2); shake(f, 3);
         break;
+      case 'proc':
+        foe = f.by[e.uid]; if (!foe) break;
+        p = P(f, foe.d, foe.s); say(f, p[0], p[1] - foeH(f, foe) - 8, HD.skills[e.key].name + '!', '#f4d684', 15);
+        break;
       case 'offer': offerSkill(f); break;
       case 'chosen':
         x = b.heroes[e.i]; p = heroPos(f, x);
         say(f, p[0], p[1] - U * 1.2, HD.skills[e.key].name, '#f4d684', 15); x.upT = t;
+        banner(f, HD.skills[e.key].name, x.name + ' learned a new skill');
+        if (f.heroEls[e.i]) f.heroEls[e.i]._sk.appendChild(h('span.hd-skic', { title: HD.skills[e.key].name }, UI.icon(HD.skills[e.key].icon, 14)));
+        f.skillNum.textContent = String(b.picks.length); f.skillNum.parentNode.classList.add('has');
         break;
       case 'end':
         f.ended = true; f.endAt = t; f.root.classList.add('over');
@@ -673,6 +717,13 @@
   }
 
   /* ---------- the player's hand ---------- */
+  /* the first time an ultimate is charged (or goes off under Auto), the fight waits and says what it is and how to set it off */
+  function ultTip(f, i) {
+    var x = f.b.heroes[i], sp = x.spec;
+    S.d.horde.ultTip = 1; S.save(); f.paused = true;
+    UI.unlocked([{ kind: 'Ultimate ready', name: sp.name, icon: sp.icon, text: x.name + '\'s big move: ' + sp.text + ' Tap ' + x.name + '\'s glowing picture at the left to set it off. Every hero has one, and it fills up again after each use.'
+      + (f.auto ? ' Auto is on, so the heroes set theirs off by themselves.' : '') }], function () { f.paused = false; });
+  }
   function useSpecial(f, i) { if (f.ended || f.loading || f.paused) return; if (!f.b.special(i)) UI.sfx('ui_error'); }
   function setAuto(f, on) {
     f.auto = on; S.d.horde.auto = on; S.save(); UI.sfx('ui_tap');
@@ -753,6 +804,21 @@
     else { f.sel = g.i; UI.sfx('ui_tap'); }
   }
   function onCancel(ev) { var f = cur; if (f && f.drag && f.drag.pid === ev.pointerId) f.drag = null; }
+  /* what every hero can do in this fight: their ultimate, and the skills learned since it began */
+  function skillBook(f) {
+    if (f.ended || f.loading || f.paused) return;
+    f.paused = true; UI.sfx('ui_open');
+    var b = f.b, body = h('div.hd-help'), m;
+    b.heroes.forEach(function (x) {
+      var sp = x.spec, st = x.on > 0 ? 'going now' : x.charge >= 1 ? 'ready: tap the picture' : Math.round(x.charge * 100) + '% charged';
+      body.appendChild(h('div.hd-book-hero', null, h('img.face', { src: UI.faceUrl(x.id), alt: '', draggable: 'false' }), h('div', null, h('b', { text: x.name }), h('span.dim', { text: ' · ' + x.wp.name + ' ' + x.lvl }))));
+      body.appendChild(h('div.hd-help-row', null, h('span.hd-help-ic', null, UI.icon(sp.icon, 22)), h('div', null, h('b', { text: 'Ultimate: ' + sp.name }), h('span.hd-book-st', { text: st }), h('p', { text: sp.text }))));
+      x.got.forEach(function (k) { var sk = HD.skills[k]; body.appendChild(h('div.hd-help-row', null, h('span.hd-help-ic.sk', null, UI.icon(sk.icon, 22)), h('div', null, h('b', { text: 'New skill: ' + sk.name }), h('p', { text: H.skillText(k, x.weapon) })))); });
+      if (!x.got.length) body.appendChild(h('p.dim.small', { text: 'No new skill yet in this fight.' }));
+    });
+    body.appendChild(h('p.dim.small', { style: 'margin-top:10px', text: 'A new skill is offered when an elite or a boss falls. It lasts for the rest of this fight. An ultimate fills up by itself: tap the hero\'s picture when it says READY.' }));
+    m = UI.modal({ title: 'Ultimates and skills', cls: 'hd-helpmodal', onclose: function () { f.paused = false; }, body: body, actions: [UI.btn('Back to the fight', 'gold', function () { m.close(); })] });
+  }
   function pause(f) {
     if (f.ended || f.done) return;
     f.paused = true; UI.sfx('ui_open');
@@ -806,13 +872,15 @@
       var el = h('button.hd-hero', { type: 'button', title: x.name + ', ' + x.wp.name + ' ' + x.lvl + ': ' + sp.name + '. ' + sp.text, onclick: function () { useSpecial(f, i); } },
         h('img.face', { src: UI.faceUrl(x.id), alt: '', draggable: 'false' }), fill, lv, h('span.sp', null, UI.icon(sp.icon, 16)), h('span.key', { text: String(i + 1) }));
       el._fill = fill; el._c = -1; el._st = '-'; el._sel = false;
+      el._slot = h('div.hd-heroslot', null, el, h('button.hd-ulttag', { type: 'button', onclick: function () { useSpecial(f, i); } }, h('i', { text: 'Ultimate ready: tap' }), sp.name), el._sk = h('div.hd-sk'));
       return el;
     });
     f.defEls = f.b.defList.map(function (x) {
       var cd = h('i.cd'), el = h('div.hd-defb', { title: x.def.name + ', level ' + x.lvl }, UI.icon(x.def.icon, 20), h('span', { text: String(x.lvl) }), cd);
       el._cd = cd; el._v = -1; return el;
     });
-    f.nextEl = h('div.hd-next'); f.heroesEl = h('div.hd-heroes', null, f.heroEls);
+    f.nextEl = h('div.hd-next'); f.skillNum = h('b', { text: '0' });
+    f.heroesEl = h('div.hd-heroes', null, f.heroEls.map(function (el) { return el._slot; }).concat([h('button.hd-skillbtn', { type: 'button', title: 'Ultimates and skills', onclick: function () { skillBook(f); } }, UI.icon('scroll', 20), h('span', { text: 'Skills' }), f.skillNum)]));
     f.bannerEl = h('div.bt-banner');
     f.root = h('div.hd', null, f.canvas, f.topEl, f.heroesEl, f.bannerEl, h('div.hd-bottom', null, h('div.hd-defrow', null, f.defEls), f.nextEl));
     page.appendChild(f.root);
@@ -845,20 +913,27 @@
   function renderNext(f) {
     var el = f.nextEl, b = f.b, x = f.sel >= 0 ? b.heroes[f.sel] : null, w = f.loading ? null : b.next();
     el.textContent = '';
-    if (x) { el.appendChild(h('div.hd-nextline.move', null, UI.face(x.id, 24), h('span', null, 'Tap a place on the wall, a tower or a lane to send ', h('b', { text: x.name }), ' there.'))); return; }
+    if (x) { el.appendChild(h('div.hd-nextline.move', null, UI.face(x.id, 24), h('span', null, 'Tap a place on the wall, a tower or a lane to send ', h('b', { text: x.name }), ' there.'))); el.appendChild(h('div.hd-hint.small', { text: x.name + ' here: ' + jobAt(x.id, x.place).text })); return; }
     if (w) el.appendChild(h('div.hd-nextline', null, lanePic(waveLanes(w.kind, w.side, w.elite)), h('span', null, (w.act + 1) + '/' + HD.acts.n + ' · Next: ', h('b', { text: waveName(w.kind, w.n, w.elite) }), ' · ' + HD.sides[w.side].name + ' · ' + Math.max(0, Math.ceil(w.t - b.t)) + ' s')));
     else if (!f.loading) el.appendChild(h('div.hd-nextline', null, h('span', { text: 'The last wave is on the road.' })));
-    if (!f.moved) el.appendChild(h('div.hd-hint.tiny', { text: 'Tap a hero on the wall, then a place, to move them. Tap a picture when it glows. Tap an enemy to aim at it.' }));
+    if (!f.moved) el.appendChild(h('div.hd-hint.small', { text: 'Move: tap a hero on the wall, then a place. Aim: tap an enemy. Ultimate: tap a picture at the left when it says READY.' }));
   }
   function hud(f) {
     var b = f.b, g = b.gate, gp = Math.max(0, g.hp / g.max), gs = Math.round(gp * 200), i, x, el, c, st;
     if (gs !== f.hudGate) { f.hudGate = gs; f.gateFill.style.width = (gs / 2) + '%'; f.gateNum.textContent = Math.ceil(gp * 100) + '%'; f.gateEl.className = 'hd-meter gate' + (gp < HD.stars[1] ? ' low' : gp < HD.stars[0] ? ' mid' : ''); }
     var left = b.left(); if (left !== f.hudLeft) { f.hudLeft = left; f.leftFill.style.width = (100 * left / Math.max(1, b.total)) + '%'; f.leftNum.textContent = left; }
-    var sec = Math.floor(b.t); if (sec !== f.hudSec) { f.hudSec = sec; f.clockEl.textContent = mmss(sec); }
+    var sec = Math.floor(b.t); if (sec !== f.hudSec) {
+      f.hudSec = sec; f.clockEl.textContent = mmss(sec);
+      if (sec % 2 === 0) for (i = 0; i < b.heroes.length; i++) {   /* a mender's work, where the player can see it */
+        x = b.heroes[i]; c = Math.round(x.mended - (x.mShown || 0));
+        if (c >= 1) { x.mShown = x.mended; el = heroPos(f, x); say(f, el[0], el[1] - f.U * 1.25, '+' + W.fmt(c) + ' gate', '#a6e88c', 14); }
+      }
+    }
     for (i = 0; i < b.heroes.length; i++) {
       x = b.heroes[i]; el = f.heroEls[i];
       c = x.on > 0 ? Math.round(100 * x.on / x.spec.dur) : Math.round(x.charge * 50) * 2; st = x.on > 0 ? 'on' : x.charge >= 1 ? 'ready' : '';
       if (c !== el._c) { el._c = c; el._fill.style.height = c + '%'; }
+      if (st === 'ready' && el._st !== 'ready' && !S.d.horde.ultTip && !f.ended && !f.loading && !f.paused) ultTip(f, i);
       if (st !== el._st || (f.sel === i) !== el._sel) { el._st = st; el._sel = f.sel === i; el.className = 'hd-hero' + (st ? ' ' + st : '') + (el._sel ? ' sel' : ''); }
     }
     for (i = 0; i < b.defList.length; i++) {
@@ -935,9 +1010,17 @@
     if (f.drag && f.drag.moved) { var at = roadAt(f, f.drag.x, f.drag.y); if (onRoad(at)) aim = placeFor(at); }
     if (who) {
       var home = aim >= 0 ? H.placeS(aim) : who.home, onTw = aim >= 0 ? aim >= NW : who.back, col = f.heroInfo[who.i].accent || '#f4d684';
+      if (!(onTw && H.melee(who.weapon))) {   /* no strike box for a hero who does not strike from there */
       quad(ctx, f, onTw ? HD.towerBlind : 0, Math.min(1.1, who.wp.reach * (who.weapon === 'spear' && who.lvl >= 5 ? 1.5 : 1)), onTw ? -1.04 : Math.max(-1.04, home - who.wide), onTw ? 1.04 : Math.min(1.04, home + who.wide));
       ctx.globalAlpha = 0.14 + 0.04 * Math.sin(f.real * 5); ctx.fillStyle = col; ctx.fill();
       ctx.globalAlpha = 0.75; ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.stroke(); ctx.globalAlpha = 1;
+      }
+      if (who.help === 'mend') {   /* a mender: the whole gate glows green */
+        a = P(f, 0.045, -1.1); c = P(f, 0.045, 1.1);   /* just in front of the wall, where it can be seen */
+        ctx.strokeStyle = 'rgba(140,230,130,' + (0.6 + 0.25 * Math.sin(f.real * 5)) + ')'; ctx.lineWidth = U * 0.16; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(c[0], c[1]); ctx.stroke();
+      } else if (who.help === 'haste' || who.help === 'might') {   /* the heroes their help reaches */
+        for (j = 0; j < b.heroes.length; j++) { z = b.heroes[j]; if (z !== who && Math.abs(z.home - home) <= HD.beside) { a = heroPos(f, z); ell(ctx, a[0], a[1], U * 0.42, U * 0.16); ctx.strokeStyle = 'rgba(255,214,120,0.95)'; ctx.lineWidth = 2.5; ctx.stroke(); } }
+      }
       if (who.role === 'defense') {
         a = P(f, 0, Math.max(-1.16, home - HD.guardWide)); c = P(f, 0, Math.min(1.16, home + HD.guardWide));
         ctx.strokeStyle = 'rgba(160,220,255,0.6)'; ctx.lineWidth = U * 0.12; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(c[0], c[1]); ctx.stroke();
@@ -1011,6 +1094,7 @@
     else if (x.moving && x.busy <= 0) { pose = 'walk'; pt = ((t * 1.5 + x.i * 0.3) % 1) * tm('walk').dur; face = x.home < x.s ? -1 : 1; }
     else if (e >= 0 && e < x.atkDur) { pose = f.heroInfo[x.i].attackKind === 'magic' ? 'cast' : 'attack'; pt = e / x.atkDur * tm(pose).dur; }
     if (f.sel === x.i || (f.drag && f.drag.moved && f.drag.i === x.i)) { ell(ctx, px, py, U * 0.34, U * 0.125); ctx.fillStyle = 'rgba(244,214,132,0.3)'; ctx.fill(); ctx.strokeStyle = '#fff3c4'; ctx.lineWidth = 2.5; ctx.stroke(); }
+    if (x.haste > 0 || x.might > 0) { ell(ctx, px, py, U * 0.3, U * 0.11); ctx.strokeStyle = x.might > 0 ? 'rgba(255,170,90,0.8)' : 'rgba(255,230,140,0.8)'; ctx.lineWidth = 1.5; ctx.stroke(); }   /* helped by a Support hero beside them */
     if (x.on > 0) { ell(ctx, px, py, U * 0.36, U * 0.13); ctx.fillStyle = x.spec.id === 'hold' ? 'rgba(120,205,255,0.5)' : 'rgba(255,150,60,0.5)'; ctx.fill(); }
     if (up >= 0 && up < 0.5) { ell(ctx, px, py, U * (0.2 + up * 1.1), U * (0.07 + up * 0.4)); ctx.strokeStyle = 'rgba(244,214,132,' + (1 - up / 0.5) + ')'; ctx.lineWidth = 3; ctx.stroke(); }
     W.Units.draw(ctx, x.id, { x: px, y: py, h: U * 1.06, facing: face, pose: pose, t: pt, time: f.real + x.i * 1.7 });
@@ -1139,11 +1223,27 @@
     }
     function cell(a, b) { return h('div', null, h('div.tiny.dim', { text: a }), h('b', { text: b })); }
     inner.appendChild(h('div.panel.tight.hd-sum', null, cell('Gate left', Math.round(res.gate * 100) + '%'), cell('Time', mmss(res.time)), cell('Enemies down', res.kills + ' / ' + res.total), cell('Moves', String(res.moves || 0))));
+    var mendTot = 0, ultTot = 0, hitTot = 0;
+    res.rows.forEach(function (r) { mendTot += r.mended || 0; ultTot += r.used || 0; }); f.struck.forEach(function (v) { hitTot += v; });
+    inner.appendChild(h('div.panel.tight.hd-sum', null, cell('Gate damage taken', W.fmt(Math.round(hitTot))), cell('Gate mended', W.fmt(Math.round(mendTot))), cell('Ultimates used', String(ultTot)), cell('Skills learned', String((res.picks || []).length))));
     var struck = 0; f.struck.forEach(function (v) { struck += v; });
     if (struck > 0) {
       var sr = h('div.hd-struckrow');
       f.struck.forEach(function (v, l) { var pc = Math.round(100 * v / struck); sr.appendChild(h('div' + (pc >= 35 ? '.hot' : ''), null, h('b', { text: pc + '%' }), h('div.tiny.dim', { text: LANE_NAMES[l] }))); });
       inner.appendChild(h('div.panel.tight.hd-struck', null, h('div.tiny.caps.gold', { text: 'Where the gate was struck' }), sr));
+    }
+    function chip(ic, text, cls) { return h('span.hd-chip' + (cls ? '.' + cls : ''), null, UI.icon(ic, 14), text); }
+    /* what one hero (or one defence) did besides damage */
+    function chips(r) {
+      if (!r.hero) return r.kills ? [chip('skull', plural(r.kills, 'kill', 'kills'))] : [];
+      var out = [chip('skull', plural(r.kills || 0, 'kill', 'kills')), chip('crown', r.ult + ' ×' + (r.used || 0))];
+      if (r.mended >= 1) out.push(chip('heal', 'Mended ' + W.fmt(Math.round(r.mended)) + ', ' + Math.round(100 * r.mended / Math.max(1, res.gateMax)) + '% of the gate', 'good'));
+      else if (r.help === 'mend') out.push(chip('heal', 'Mended nothing: the gate was never hurt', 'dim'));
+      if (r.help === 'haste') out.push(chip('song', 'Quickened ' + plural(r.beside, 'hero', 'heroes') + ' beside them', r.beside ? 'good' : 'warn'));
+      if (r.help === 'might') out.push(chip('rally', 'Emboldened ' + plural(r.beside, 'hero', 'heroes') + ' beside them', r.beside ? 'good' : 'warn'));
+      if (r.slows) out.push(chip('freeze', 'Slowed ' + plural(r.slows, 'enemy', 'enemies'), 'good'));
+      if (r.fights === false) out.push(chip('lock', 'Did not strike: a blade or a spear cannot from a tower', 'warn'));
+      return out;
     }
     var rows = res.rows, top = 1, tot = 0;
     rows.forEach(function (r) { tot += r.total; if (r.total > top) top = r.total; });
@@ -1153,7 +1253,7 @@
         h('div.grow', null,
           h('div.row.between', null, h('span.nm', { text: r.name }), h('span.small', null, h('b', { text: W.fmt(Math.round(r.total)) }), h('span.dim', { text: '  ' + Math.round(100 * r.total / Math.max(1, tot)) + '%' }))),
           UI.bar(r.total / top, r.hero ? '' : 'xp'),
-          h('div.tiny.dim', { text: r.sub + ' · ' + W.fmt(Math.round(r.dps)) + ' damage a second' + (r.got && r.got.length ? ' · learned ' + r.got.map(function (k) { return HD.skills[k].name; }).join(', ') : '') }))));
+          h('div.tiny.dim', { text: r.sub + ' · ' + W.fmt(Math.round(r.dps)) + ' damage a second' + (r.got && r.got.length ? ' · learned ' + r.got.map(function (k) { return HD.skills[k].name; }).join(', ') : '') }), h('div.hd-chips', null, chips(r)))));
     });
     if (f.defs.frost) tb.appendChild(h('div.tiny.dim', { style: 'margin-top:4px', text: 'The Frost Rune slows instead of wounding, so it has no row here.' }));
     inner.appendChild(tb);

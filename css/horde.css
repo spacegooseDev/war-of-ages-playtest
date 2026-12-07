@@ -97,3 +97,38 @@
 .hd-offer-opt .face { flex: 0 0 52px; width: 52px; height: 52px; border-radius: 8px; object-fit: cover; }
 .hd-offer-opt .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .hd-offer-opt .sk { display: flex; align-items: center; gap: 5px; color: var(--gold2); font-weight: 700; }
+/* 0.9.1: the team setup reads in a few short lines; the long explanations are behind a tap */
+.hd-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 8px 0 2px; font-size: 14px; line-height: 1.3; color: var(--dim); }
+.hd-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+.hd-legend .hd-cover { margin: 0; padding: 2px 7px; font-style: normal; font-size: 11px; }
+.hd-teamrow { width: 100%; text-align: left; padding: 8px 10px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.04); color: inherit; font: inherit; font-size: 15px; line-height: 1.3; align-items: center; cursor: pointer; }
+.hd-teamrow:active { background: rgba(255,255,255,0.09); }
+.hd-tr-ic { flex: 0 0 auto; display: flex; } .hd-tr-main { flex: 1 1 auto; min-width: 0; }
+.hd-tr-job { display: block; font-size: 14px; color: var(--dim); } .hd-tr-job.idle, .hd-help p.idle { color: #ffb4a8; }
+.hd-tr-ult { flex: 0 0 auto; max-width: 42%; display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; line-height: 1.2; color: var(--gold2); }
+.hd-tr-ult i { display: block; font-style: normal; font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); }
+.hd-wallmore { margin-top: 8px; gap: 8px; align-items: center; }
+.hd-help { display: grid; gap: 6px; font-size: 16px; line-height: 1.4; } .hd-help p { margin: 0; }
+.hd-help-h { margin-top: 8px; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--gold2); }
+.hd-help-row, .hd-help-ult { display: flex; align-items: flex-start; gap: 10px; }
+.hd-help-ic { flex: 0 0 auto; width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(4,6,9,0.6); border: 1px solid rgba(244,214,132,0.45); }
+/* 0.9.1: an ultimate says when it is ready and what to tap */
+.hd-heroes { pointer-events: none; } .hd-heroes button { pointer-events: auto; }
+.hd-heroslot { display: flex; align-items: center; gap: 6px; align-self: flex-start; }
+.hd-ulttag { display: none; padding: 4px 10px 5px; border-radius: 9px; border: 1px solid var(--gold2); background: rgba(22,15,4,0.94); color: var(--gold2); font: inherit; font-size: 14px; font-weight: 700; line-height: 1.15; text-align: left; white-space: nowrap; cursor: pointer; box-shadow: 0 0 12px rgba(244,214,132,0.55); animation: pulse 1.1s infinite; }
+.hd-ulttag i { display: block; font-style: normal; font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; color: #fff3c4; }
+.hd-hero.ready + .hd-ulttag { display: block; }
+.hd-hero.ready::after { content: 'READY'; position: absolute; left: 0; right: 0; bottom: 0; font-size: 10px; font-weight: 800; letter-spacing: 0.05em; line-height: 13px; text-align: center; color: #2a1c05; background: linear-gradient(180deg, #f1d589, #c5923a); }
+.hd-hint.small { font-size: 13.5px; }
+/* 0.9.1: the skills learned in a fight stay in view, and a button lists them */
+.hd-sk { display: flex; flex-direction: column; gap: 3px; }
+.hd-skic { width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(22,15,4,0.92); border: 1px solid var(--gold2); box-shadow: 0 0 8px rgba(244,214,132,0.5); }
+.hd-skillbtn { align-self: flex-start; width: 52px; padding: 4px 0 3px; border-radius: 9px; border: 2px solid #5a4a26; background: rgba(11,15,21,0.92); color: var(--gold2); font: inherit; font-size: 11px; font-weight: 700; line-height: 1.1; display: flex; flex-direction: column; align-items: center; gap: 1px; cursor: pointer; }
+.hd-skillbtn b { font-size: 12px; color: var(--dim); } .hd-skillbtn.has { border-color: var(--gold2); } .hd-skillbtn.has b { color: #fff3c4; }
+.hd-book-hero { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.12); } .hd-book-hero img.face { width: 34px; height: 34px; border-radius: 7px; }
+.hd-book-st { display: inline-block; margin-left: 8px; font-size: 12.5px; color: var(--gold2); }
+.hd-help-ic.sk { border-color: rgba(127,230,255,0.6); }
+/* 0.9.1: the battle report says what each hero did besides damage */
+.hd-chips { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 5px; }
+.hd-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 10px; font-size: 13px; line-height: 1.25; background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.12); }
+.hd-chip.good { color: #b9eaa4; border-color: rgba(140,230,130,0.4); } .hd-chip.warn { color: #ffb4a8; border-color: rgba(176,54,44,0.6); } .hd-chip.dim { color: var(--dim); }

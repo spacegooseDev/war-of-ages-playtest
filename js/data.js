@@ -577,13 +577,20 @@
 
   /* ---------- Patch notes: what changed in each build, newest first. Shown from the camp and from Settings. ---------- */
   D.patchNotes = [
+    { v: '0.9.1', date: '6 Dec 2026', title: 'Horde Defense, easier to read', items: [
+      'Team setup: the long small text is gone. A short legend, bigger hero rows you can tap, and a "How the wall works" button.',
+      'Ultimates: every hero has one. When a picture at the left says READY a gold tag appears beside it: tap either one. The first time, the fight stops to explain it.',
+      'Skills won in a fight: a banner names the new skill, its icon stays beside the hero, and the new Skills button lists every ultimate and skill.',
+      'Support heroes show their work: the gate glows green and counts up when it is mended, and a helped hero gets a ring. A hero who cannot strike from a tower no longer shows a strike box.',
+      'Battle report: kills, ultimates used, gate mended and help given for every hero, and the damage the gate took.',
+      'The 0.9.0 note was unclear: gear upgrades and hero training cost 50% more Silver, not less.'] },
     { v: '0.9.0', date: '6 Dec 2026', title: 'Unlocks, gifts and less tapping', items: [
       'When something new opens you now get a full-screen notice: Auto, Horde Defense, a new chapter, Hard mode and the three unlocks below.',
       'Beating the 1-5 boss gives two Legendary pieces of gear, and finishing chapter 1 gives a full Epic set. Already past them? Win those stages once more to collect.',
       'Finishing chapter 1 opens "Sell junk after each battle". The switch is in Gear, under Junk rules.',
       'Finishing chapter 2 opens a Max button on gear upgrades and on hero training: it buys every step you can pay for.',
       'Finishing chapter 3 opens auto continue: a switch on the results screen starts the next stage, or the same one again, by itself. It stops on a loss or a full bag.',
-      'Gear upgrades and hero training now cost half as much again.'
+      'Gear upgrades and hero training now cost 50% more Silver.'
     ] },
     { v: '0.8.1', date: '6 Dec 2026', title: 'Campaign fights, easier to read', items: [
       'Buffs and debuffs are bigger. A buff sits on a green plate with an arrow up, a debuff on a red plate with an arrow down, and each shows how many turns it has left.',
@@ -669,7 +676,7 @@
     var lvl = D.stageLevel(ch, st, hard);
     return Math.round((hard ? 0.5 : 0.95) * D.xpToNext(lvl));
   };
-  D.costUp = 1.5;   /* stand-in: training and gear upgrades cost half as much again since 0.9.0 */
+  D.costUp = 1.5;   /* stand-in: training and gear upgrades cost 50% more since 0.9.0 */
   D.levelCost = function (lvl) { return Math.max(30, Math.round(D.costUp * 0.6 * D.xpToNext(lvl) / 5) * 5); };
   D.gearCost = function (tier, rarity, lvl) { return Math.round(D.costUp * 30 * (0.6 + 0.4 * tier) * D.rarity[rarity].gear * Math.pow(lvl + 1, 1.35) / 5) * 5; };
   /* Gifts for winning a Campaign stage on normal, given once. Stand-ins: the tiers, the slots and the sets. */
