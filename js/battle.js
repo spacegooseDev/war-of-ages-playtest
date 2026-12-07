@@ -6,6 +6,7 @@
   var DEF_T = { attack: { dur: 0.55, hit: 0.28 }, cast: { dur: 0.7, hit: 0.4 }, hit: { dur: 0.3 }, dead: { dur: 0.7 }, victory: { dur: 1.2 } };
   function T() { try { if (W.Units && W.Units.timing && W.Units.timing.attack) return W.Units.timing; } catch (e) {} return DEF_T; }
   var POS = [[0, 0], [1, 0], [0.5, 1], [1.5, 1], [2, 0], [2.5, 1]];
+  var FXC = { good: '#8fe388', bad: '#ff8f7f' }, NUMFONT = '"Alegreya Sans", system-ui, sans-serif';
 
   UI.screen('battle', { full: true, render: function (p, prm) { mount(p, prm.stage, prm.team); }, leave: function () { stop(); } });
   B.start = function (stage, team) { UI.go('battle', { stage: stage, team: team }); };
@@ -148,10 +149,10 @@
       case 'heal': v.hp = e.hp; if (e.amount > 0) { floatText(f, v, '+' + W.fmt(e.amount), '#9be37c', 17); burst(f, v, '#9be37c', 'heal'); sfx(f, 'heal'); } break;
       case 'buff':
         var cur = null; v.fx.forEach(function (x) { if (x.id === e.id) cur = x; });
-        if (cur) cur.turns = e.turns; else v.fx.push({ id: e.id, turns: e.turns });
+        if (cur) { cur.turns = e.turns; cur.at = f.real; } else v.fx.push({ id: e.id, turns: e.turns, at: f.real });
         if (e.id === 'shield') v.shield = e.amount;
-        floatText(f, v, D.fx[e.id].name, e.good ? '#f4d684' : '#d79cf0', 13);
-        burst(f, v, e.good ? '#f4d684' : '#b074ea', e.good ? 'up' : 'down');
+        floatText(f, v, D.fx[e.id].name, e.good ? FXC.good : FXC.bad, 16);
+        burst(f, v, e.good ? FXC.good : FXC.bad, e.good ? 'up' : 'down');
         sfx(f, e.good ? 'buff' : e.id === 'stun' ? 'stun' : e.id === 'freeze' ? 'freeze' : e.id === 'burn' ? 'burn' : e.id === 'bleed' ? 'bleed' : 'debuff');
         break;
       case 'unbuff': v.fx = v.fx.filter(function (x) { return x.id !== e.id; }); if (e.id === 'shield') v.shield = 0; if (e.cleansed) floatText(f, v, 'Cleansed', '#bfe9ff', 13); if (e.stripped) floatText(f, v, D.fx[e.id].name + ' lost', '#d79cf0', 13); break;
@@ -322,14 +323,20 @@
     if (!quiet) UI.sfx('ui_tap');
     renderBar(f);
   }
-  function onTap(ev) {
-    var f = cur; if (!f || f.ended) return;
+  function unitAt(f, ev) {
     var r = f.canvas.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top, best = null, bd = 1e9;
     views(f).forEach(function (v) {
       if (!v.alive) return;
       var H = f.unitH * v.scale * v.info.heightScale, dx = Math.abs(x - v.x) / (H * 0.36 + 14), dy = Math.abs(y - (v.y - H * 0.5)) / (H * 0.6 + 12), d = Math.max(dx, dy);
       if (d < 1 && d < bd) { bd = d; best = v; }
     });
+    return best;
+  }
+  /* With a mouse, the fighter under the pointer shows its numbers. */
+  function onHover(ev) { var f = cur; if (!f || f.ended || ev.pointerType !== 'mouse') return; var v = unitAt(f, ev); f.hover = v ? v.uid : 0; }
+  function onTap(ev) {
+    var f = cur; if (!f || f.ended) return;
+    var best = unitAt(f, ev);
     if (!best) return;
     if (f.pick && f.pick.targets.indexOf(best.uid) >= 0) { choose(f, f.sel, best.uid); return; }
     var fx = best.fx.map(function (x) { return D.fx[x.id].name + ' (' + x.turns + ')'; }).join(', ');
@@ -384,6 +391,7 @@
   function renderTop(f) {
     var top = f.topEl; top.textContent = '';
     top.appendChild(h('button.btn.dark.iconbtn', { type: 'button', onclick: function () { pause(f); } }, UI.icon('pause', 18)));
+    top.appendChild(h('button.btn.dark.iconbtn.bt-guide', { type: 'button', title: 'Buffs and debuffs', onclick: function () { guide(f); } }, UI.icon('scroll', 18)));
     f.waveEl = h('div.bt-wave', { text: 'Wave 1 / ' + f.b.waveCount });
     top.appendChild(h('div.grow.bt-title', null, f.waveEl, h('div.tiny.dim', { text: f.stage.name + (f.stage.hard ? ' · Hard' : '') })));
     f.speedEl = h('button.btn.dark.sm.bt-speed', { type: 'button', onclick: function () {
@@ -400,6 +408,29 @@
     f.auto = on; S.d.settings.auto = on; S.save(); UI.sfx('ui_tap');
     f.autoEl.className = 'btn sm bt-auto ' + (on ? 'gold' : 'dark');
     if (on && f.pick) { var c = f.b.auto(f.pick.actor); choose(f, c.skill, c.target); } else renderBar(f);
+  }
+  /* The buff and debuff guide: what is on each fighter now, then what every buff and debuff does. The fight waits while it is open. */
+  function guide(f) {
+    if (f.ended) return;
+    f.paused = true; UI.sfx('ui_open');
+    var body = h('div.fxguide'), now = views(f).filter(function (v) { return v.alive && !v.gone && v.fx.length; });
+    function row(id, turns) {
+      var d = D.fx[id]; if (!d) return h('span');
+      return h('div.fxg-row.' + (d.good ? 'good' : 'bad'), null, h('span.fxg-ic', null, UI.icon(d.icon, 24)),
+        h('div.grow', null, h('b', { text: d.name + (turns > 0 && turns < 99 ? '  ·  ' + turns + (turns === 1 ? ' turn left' : ' turns left') : '') }), h('div.small.dim', { text: d.desc })));
+    }
+    body.appendChild(h('div.fxg-h', { text: 'On the field now' }));
+    if (!now.length) body.appendChild(h('p.small.dim', { text: 'Nobody has a buff or a debuff right now.' }));
+    now.forEach(function (v) {
+      body.appendChild(h('div.fxg-who', null, UI.face(v.id, 30), h('b', { text: v.name }),
+        h('span.tiny.dim', { text: (v.side === 'hero' ? 'Yours' : 'Enemy') + '  ·  ' + W.fmt(Math.max(0, Math.ceil(v.hp))) + ' / ' + W.fmt(v.max) + (v.shield > 0 ? '  ·  shield ' + W.fmt(Math.ceil(v.shield)) : '') })));
+      v.fx.forEach(function (x) { body.appendChild(row(x.id, x.turns)); });
+    });
+    body.appendChild(h('div.fxg-h', { text: 'Buffs (green, arrow up)' }));
+    Object.keys(D.fx).forEach(function (k) { if (D.fx[k].good) body.appendChild(row(k)); });
+    body.appendChild(h('div.fxg-h', { text: 'Debuffs (red, arrow down)' }));
+    Object.keys(D.fx).forEach(function (k) { if (!D.fx[k].good) body.appendChild(row(k)); });
+    var m = UI.modal({ title: 'Buffs and debuffs', wide: true, onclose: function () { f.paused = false; }, body: body, actions: [UI.btn('Back to the fight', 'gold', function () { m.close(); })] });
   }
   function pause(f) {
     if (f.ended) return;
@@ -424,6 +455,7 @@
     try { if (W.Units && W.Units.warm) W.Units.warm(team.concat(stage.waves.reduce(function (a, w) { return a.concat(w.map(function (u) { return u.id; })); }, [])), 120); } catch (e) {}
     renderTop(f); setInfo(f, stage.name, 'The enemy is coming.', null);
     f.canvas.addEventListener('pointerdown', onTap);
+    f.canvas.addEventListener('pointermove', onHover); f.canvas.addEventListener('pointerleave', function () { if (cur) cur.hover = 0; });
     f.onKey = function (ev) {
       if (cur !== f || f.ended) return;
       if (ev.key === '1' || ev.key === '2' || ev.key === '3') { if (f.pick) select(f, +ev.key - 1); }
@@ -487,18 +519,47 @@
     ctx.fillStyle = 'rgba(255,255,255,0.22)'; ctx.fillRect(x, y, bw * fr, 1.5);
     if (v.shield > 0) { ctx.fillStyle = '#bfe1ff'; ctx.fillRect(x, y - 0.5, bw * W.clamp(v.shield / v.max, 0.04, 1), 2.5); }
     ctx.fillStyle = '#e8c15a'; ctx.fillRect(x, y + bh + 1.5, bw * W.clamp(v.tm, 0, 1), 2);
-    if (v.fx.length && W.Icons) {
-      var n = Math.min(5, v.fx.length), s = 16, ox = v.x - (n * (s + 1)) / 2;
-      for (var i = 0; i < n; i++) { try { W.Icons.draw(ctx, D.fx[v.fx[i].id].icon, ox + i * (s + 1), y - s - 4, s); } catch (e) {} }
+    var top = y - 3, aimed = !!(f.pick && f.pick.targets.indexOf(v.uid) >= 0);
+    /* health and shield as numbers: always on heroes and bosses, on any other enemy while it can be chosen as a target or is under the mouse */
+    if (v.side === 'hero' || v.boss || aimed || f.hover === v.uid) {
+      var fs = Math.round(W.clamp(f.unitH * 0.1, 10, 15)), ht = W.fmt(Math.max(0, Math.ceil(v.hp))) + (v.boss ? ' / ' + W.fmt(v.max) : ''), st = v.shield > 0 ? ' +' + W.fmt(Math.ceil(v.shield)) : '';
+      ctx.font = '700 ' + fs + 'px ' + NUMFONT; ctx.textBaseline = 'bottom'; ctx.textAlign = 'left'; ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.9)';
+      var hw = ctx.measureText(ht).width, sw = st ? ctx.measureText(st).width : 0, tx = W.clamp(v.x - (hw + sw) / 2, 2, Math.max(2, f.w - hw - sw - 2));
+      ctx.strokeText(ht, tx, top); ctx.fillStyle = '#ffffff'; ctx.fillText(ht, tx, top);
+      if (st) { ctx.strokeText(st, tx + hw, top); ctx.fillStyle = '#bfe1ff'; ctx.fillText(st, tx + hw, top); }
+      top -= fs + 1;
     }
-    if (v.boss) { ctx.font = '700 11px Cinzel, Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.fillStyle = '#f4d684'; var ny = y - (v.fx.length ? 24 : 5), nw = ctx.measureText(v.name).width / 2 + 6, nx = f.w > nw * 2 ? W.clamp(v.x, nw, f.w - nw) : f.w / 2; ctx.strokeText(v.name, nx, ny); ctx.fillText(v.name, nx, ny); }
+    /* buffs and debuffs: a plate for each, green with an arrow up for a buff and red with an arrow down for a debuff, with the turns left in the corner */
+    if (v.fx.length && W.Icons) {
+      var s = Math.round(W.clamp(f.unitH * 0.19, 20, 30)), n = Math.min(5, v.fx.length), more = v.fx.length - n, gap = 3,
+        ox = W.clamp(v.x - (n * (s + gap) - gap) / 2, 2, Math.max(2, f.w - n * (s + gap) - 2)), oy = top - s, tf = '700 ' + Math.round(s * 0.52) + 'px ' + NUMFONT;
+      for (var i = 0; i < n; i++) {
+        var e = v.fx[i], d = D.fx[e.id]; if (!d) continue;
+        var age = e.at ? time - e.at : 9, k = age >= 0 && age < 0.35 ? 1 + (1 - age / 0.35) * 0.6 : 1, px = ox + i * (s + gap), q = s * k, qx = px + s / 2 - q / 2, qy = oy + s / 2 - q / 2, col = d.good ? FXC.good : FXC.bad;
+        ctx.fillStyle = d.good ? 'rgba(16,48,22,0.94)' : 'rgba(64,14,16,0.94)'; rrect(ctx, qx, qy, q, q, 4); ctx.fill();
+        ctx.lineWidth = 2; ctx.strokeStyle = col; ctx.stroke();
+        try { W.Icons.draw(ctx, d.icon, qx + 2, qy + 2, q - 4); } catch (err) {}
+        /* the arrow says buff or debuff without relying on colour */
+        var az = Math.max(6, s * 0.3), ax = qx - 1, ay0 = qy - 1;
+        ctx.beginPath();
+        if (d.good) { ctx.moveTo(ax, ay0 + az); ctx.lineTo(ax + az / 2, ay0); ctx.lineTo(ax + az, ay0 + az); } else { ctx.moveTo(ax, ay0); ctx.lineTo(ax + az / 2, ay0 + az); ctx.lineTo(ax + az, ay0); }
+        ctx.closePath(); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(0,0,0,0.9)'; ctx.stroke(); ctx.fillStyle = col; ctx.fill();
+        if (e.turns > 0 && e.turns < 99) {
+          ctx.font = tf; ctx.textAlign = 'right'; ctx.textBaseline = 'bottom'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.9)';
+          ctx.strokeText(String(e.turns), px + s + 2, oy + s + 3); ctx.fillStyle = '#ffffff'; ctx.fillText(String(e.turns), px + s + 2, oy + s + 3);
+        }
+      }
+      if (more > 0) { ctx.font = tf; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.9)'; ctx.strokeText('+' + more, ox + n * (s + gap), oy + s / 2); ctx.fillStyle = '#ffffff'; ctx.fillText('+' + more, ox + n * (s + gap), oy + s / 2); }
+      top = oy - 3;
+    }
+    if (v.boss) { ctx.font = '700 11px Cinzel, Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.fillStyle = '#f4d684'; var ny = top - 1, nw = ctx.measureText(v.name).width / 2 + 6, nx = f.w > nw * 2 ? W.clamp(v.x, nw, f.w - nw) : f.w / 2; ctx.strokeText(v.name, nx, ny); ctx.fillText(v.name, nx, ny); top = ny - 12; }
     if (f.active === v.uid && v.side === 'hero' && f.pick) {
-      var ay = y - (v.fx.length ? 26 : 8) - 4 + Math.sin(time * 5) * 2.5;
+      var ay = top - 5 + Math.sin(time * 5) * 2.5;
       ctx.fillStyle = '#f4d684'; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(v.x - 8, ay - 11); ctx.lineTo(v.x + 8, ay - 11); ctx.lineTo(v.x, ay); ctx.closePath(); ctx.stroke(); ctx.fill();
     }
-    if (f.pick && f.pick.targets.indexOf(v.uid) >= 0) {
-      var by = y - (v.fx.length ? 26 : 8) - (v.boss ? 14 : 0) - 4 + Math.sin(time * 6) * 3;
+    if (aimed) {
+      var by = top - 5 + Math.sin(time * 6) * 3;
       ctx.fillStyle = '#ff5a48'; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(v.x - 9, by - 12); ctx.lineTo(v.x + 9, by - 12); ctx.lineTo(v.x, by); ctx.closePath(); ctx.stroke(); ctx.fill();
     }

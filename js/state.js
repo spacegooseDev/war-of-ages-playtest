@@ -122,6 +122,10 @@
   S.rank = function (id) { return (S.d.heroes[id] && S.d.heroes[id].rank) || 0; };
   S.spare = function (id) { return (S.d.heroes[id] && S.d.heroes[id].copies) || 0; };
   S.spareTotal = function () { var t = 0; for (var id in S.d.heroes) t += S.d.heroes[id].copies || 0; return t; };
+  /* A hero just summoned ('new'), or one who just got a spare copy ('copy'), is marked until the player opens their page. */
+  S.heroFresh = function (id) { var x = S.d.heroes[id]; return (x && x.fresh) || ''; };
+  S.freshHeroes = function () { var t = 0; for (var id in S.d.heroes) if (S.d.heroes[id].fresh) t++; return t; };
+  S.seeHero = function (id) { var x = S.d.heroes[id]; if (x && x.fresh) { delete x.fresh; S.save(); return true; } return false; };
   S.stats = function (id) { var g = S.itemsOf(id); return C.heroStats(id, S.level(id), D.slotOrder.map(function (s) { return g[s]; }), S.rank(id)); };
   S.power = function (id) { return C.power(S.stats(id)); };
   S.teamPower = function (team) { return (team || S.d.team).reduce(function (a, id) { return a + S.power(id); }, 0); };
@@ -200,8 +204,8 @@
     d.mats.base -= info.cost.base; d.mats.rarity -= info.cost.rarity; d.mats.sigil -= info.cost.sigil;
     d.summon.miss = st.miss; d.summon.count++;
     list.forEach(function (x) {
-      if (d.heroes[x.id]) d.heroes[x.id].copies = (d.heroes[x.id].copies || 0) + 1;
-      else d.heroes[x.id] = { lvl: join, xp: 0, rank: 0, copies: 0 };
+      if (d.heroes[x.id]) { d.heroes[x.id].copies = (d.heroes[x.id].copies || 0) + 1; if (!d.heroes[x.id].fresh) d.heroes[x.id].fresh = 'copy'; }
+      else d.heroes[x.id] = { lvl: join, xp: 0, rank: 0, copies: 0, fresh: 'new' };
     });
     S.save();
     return { list: list, sigil: rc.sigil, before: before, recipe: rc };

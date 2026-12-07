@@ -215,3 +215,7 @@ select.pick { width: 100%; min-width: 0; padding: 7px 8px; border-radius: 7px; b
 .linkbtn { background: none; border: 0; padding: 0; color: var(--gold2); font: inherit; text-decoration: underline; cursor: pointer; }
 .notes-build { margin-top: 12px; } .notes-build:first-child { margin-top: 0; } .notes-build.new b { color: var(--gold2); }
 .notes-build ul { margin: 4px 0 0; padding-left: 18px; } .notes-build li { margin: 3px 0; font-size: 13.5px; line-height: 1.35; }
+
+/* Marks on a hero's card: NEW or COPY until their page is opened, and a small gold arrow when a rank up is ready. */
+.hero-card .newtag { position: absolute; top: 5px; right: 31px; padding: 1px 6px; border-radius: 9px; font-size: 10px; font-weight: 800; letter-spacing: 0.06em; color: #fff; background: var(--ember); box-shadow: 0 1px 4px rgba(0,0,0,0.7); }
+.hero-card .uptag { position: absolute; top: 10px; right: 35px; width: 0; height: 0; border-left: 6px solid transparent; border-right: 6px solid transparent; border-bottom: 10px solid var(--gold2); filter: drop-shadow(0 1px 2px #000); }

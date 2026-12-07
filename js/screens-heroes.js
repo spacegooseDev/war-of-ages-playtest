@@ -55,7 +55,9 @@
     owned.forEach(function (id) {
       var c = UI.heroCard(id, { level: S.level(id), rank: S.rank(id), sub: W.fmt(S.power(id)) + ' power', onclick: function () { UI.go('hero', { id: id }); } });
       if (S.d.team.indexOf(id) >= 0) c.appendChild(h('div.inteam', { text: 'Team' }));
-      if (S.trainInfo(id).ok || S.spare(id)) c.appendChild(h('i.dot'));
+      var fr = S.heroFresh(id);
+      if (fr) c.appendChild(h('div.newtag', { text: fr === 'new' ? 'NEW' : 'COPY' }));
+      else if (S.rankInfo(id).ok) c.appendChild(h('i.uptag', { title: 'A spare copy is ready: this hero can rank up' }));
       grid.appendChild(c);
     });
     p.appendChild(grid);
@@ -102,6 +104,7 @@
   UI.screen('hero', { nav: 'heroes', render: function (p, prm) {
     var id = prm.id, d = D.heroes[id];
     if (!d || !S.owned(id)) { UI.go('heroes'); return; }
+    if (S.seeHero(id)) UI.nav('heroes');
     var lvl = S.level(id), st = S.stats(id), base = C.heroStats(id, lvl, [], S.rank(id)), gear = S.itemsOf(id), tr = S.trainInfo(id), inTeam = S.d.team.indexOf(id) >= 0;
     var owned = S.ownedIds(), idx = owned.indexOf(id);
     var back = prm.back && UI.screens[prm.back.name] ? prm.back : null;

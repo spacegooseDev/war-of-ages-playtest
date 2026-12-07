@@ -577,6 +577,13 @@
 
   /* ---------- Patch notes: what changed in each build, newest first. Shown from the camp and from Settings. ---------- */
   D.patchNotes = [
+    { v: '0.8.1', date: '6 Dec 2026', title: 'Campaign fights, easier to read', items: [
+      'Buffs and debuffs are bigger. A buff sits on a green plate with an arrow up, a debuff on a red plate with an arrow down, and each shows how many turns it has left.',
+      'A new button in a fight (the scroll, next to pause) opens a guide: what is on every fighter right now, and what each buff and debuff does. The fight waits while you read.',
+      'Health and shield are shown as numbers on your heroes and on bosses. Other enemies show theirs while you choose a target.',
+      'The ability buttons and their text are bigger on a PC and smaller on a phone held sideways.',
+      'Heroes: a hero you just summoned is marked NEW until you open their page, and the dot on the Heroes button then clears. A small gold arrow marks a hero who can rank up.'
+    ] },
     { v: '0.8.0', date: '6 Dec 2026', title: 'Horde Defense, second rework', items: [
       'Stages are much longer. Each one now comes in three assaults, about four to six minutes in all, each bigger and tougher than the last.',
       'An elite closes each of the first two assaults and a boss closes the last.',

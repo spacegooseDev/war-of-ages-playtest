@@ -216,7 +216,7 @@
     NAV.forEach(function (it) {
       var b = h('button.navbtn' + (it[0] === on ? '.on' : ''), { type: 'button', onclick: function () { if (UI.cur && UI.cur.name === it[0]) return; UI.sfx('tab'); UI.go(it[0]); } }, UI.icon(it[1], 28), h('span', { text: it[2] }));
       if (it[0] === 'summon' && UI.canSummon && UI.canSummon()) b.appendChild(h('i.dot'));
-      if (it[0] === 'heroes' && S.spareTotal()) b.appendChild(h('i.dot'));
+      if (it[0] === 'heroes' && S.freshHeroes()) b.appendChild(h('i.dot'));
       if (it[0] === 'gear' && S.d.items.some(function (x) { return x.fresh && !x.on; })) b.appendChild(h('i.dot'));
       n.appendChild(b);
     });
