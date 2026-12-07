@@ -26,6 +26,20 @@
   H.melee = function (weapon) { return weapon === 'blade' || weapon === 'spear'; };
   /* Blades and spears fight at the wall. Only a Support hero may take one up a tower, to help from there without striking. */
   H.canStand = function (weapon, role, p) { return p < NW || !H.melee(weapon) || role === 'support'; };
+  /* The place an arrow key sends a hero to: the one before (dir -1) or after (dir 1) the place they stand at, or -1 when there is none. */
+  H.keyPlace = function (place, dir) { var to = place + (dir < 0 ? -1 : 1); return to >= 0 && to < NP ? to : -1; };
+  /* The lanes a wave comes down: every lane of its side, but a boss or an elite keeps to the middle lane of its side. */
+  H.waveLanes = function (w) { var sd = HD.sides[w.side] || HD.sides.A; return HD.kinds[w.kind].boss || w.elite ? [sd.lanes[Math.floor(sd.lanes.length / 2)]] : sd.lanes; };
+  /* The stars a win earns for the share of the gate still standing. */
+  H.starsFor = function (share) { return share >= HD.stars[0] ? 3 : share >= HD.stars[1] ? 2 : 1; };
+  /* The share of the gate still standing as a whole percent, for the meter and the results: rounded down, so it shows a
+     star's mark only when the gate has reached it, and never 0 while the gate stands. */
+  H.gatePct = function (share) {
+    if (!(share > 0)) return 0;
+    var p = Math.floor(share * 100);
+    if ((p + 1) / 100 <= share) p++; else if (p / 100 > share) p--;      /* 0.29 * 100 comes out a hair under 29 */
+    return Math.max(1, Math.min(100, p));
+  };
   H.ultOf = function (id) { return HD.ults[id] || HD.roles[D.heroes[id].role].special; };
   /* the three skills a hero can bring to the wall; the one marked today is the ultimate from before there was a choice */
   H.kitOf = function (id) { return HD.kit[id] || [H.ultOf(id)]; };
@@ -951,10 +965,11 @@
   function result(h) {
     var g = Math.max(0, h.gate.hp / h.gate.max), win = h.over === 'win', rows = [], t = Math.max(1, h.t);
     h.heroes.forEach(function (x) { var v = h.dmg['h' + x.i] || 0; rows.push({ key: 'h' + x.i, hero: x.id, name: x.name, sub: x.wp.name + ' · level ' + x.lvl, total: v, dps: v / t, got: x.got.slice(), kills: h.slain['h' + x.i] || 0, used: x.used, ult: x.ult.name, btn: x.btn.map(function (b, j) { return { name: b.u.name, used: b.used, left: b.left, learned: j > 0, mods: b.mods.slice() }; }), mended: x.mended, warded: x.warded, held: x.held, slows: x.slows, help: x.help, fights: x.fights,
+      idle: !x.fights && !(v > 0),      /* ends where they cannot strike from, and dealt no damage all fight */
       beside: h.heroes.filter(function (y) { return y !== x && Math.abs(y.home - x.home) <= HD.beside; }).length }); });
     h.defList.forEach(function (x) { if (x.key === 'frost') return; var v = h.dmg[x.key] || 0; rows.push({ key: x.key, def: x.key, name: x.def.name, sub: 'Defence · level ' + x.lvl, total: v, dps: v / t, kills: h.slain[x.key] || 0 }); });
     rows.sort(function (a, b) { return b.total - a.total; });
-    return { win: win, stars: win ? (g >= HD.stars[0] ? 3 : g >= HD.stars[1] ? 2 : 1) : 0, gate: g, time: h.t, rows: rows, kills: h.kills, total: h.total, moves: h.moves, gateMax: h.gate.max,
+    return { win: win, stars: win ? H.starsFor(g) : 0, gate: g, time: h.t, rows: rows, kills: h.kills, total: h.total, moves: h.moves, gateMax: h.gate.max,
       fallen: h.fallen, picks: h.picks.map(function (p) { return { hero: h.heroes[p.i].id, type: p.type, key: p.key, name: p.name }; }) };
   }
   /* Play a whole fight without a screen. Used by the balance checks. */

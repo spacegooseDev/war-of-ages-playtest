@@ -166,12 +166,14 @@
       var entry = cur || { id: f.id, turns: 0 };
       entry.turns = Math.max(entry.turns, turns);
       entry.fresh = (t === b.cur);
-      entry.src = u.uid;   /* who gave it, so the report can credit them */
-      entry.foe = u.side === 'enemy' ? u.name : '';   /* an enemy's name outlasts its wave; its uid does not */
-      if (f.id === 'shield') {
-        var amt = Math.round(f.pctHp ? u.max * f.pctHp : effAtk(u) * (f.m || 1));
-        entry.amount = Math.max(entry.amount || 0, amt);
+      var amt = f.id === 'shield' ? Math.round(f.pctHp ? u.max * f.pctHp : effAtk(u) * (f.m || 1)) : 0;
+      /* who gave it, so the report can credit them. A shield no larger than what is left of the one already up changes
+         nothing, so the credit stays with whoever gave that one. */
+      if (f.id !== 'shield' || !cur || amt > cur.amount) {
+        entry.src = u.uid;
+        entry.foe = u.side === 'enemy' ? u.name : '';   /* an enemy's name outlasts its wave; its uid does not */
       }
+      if (f.id === 'shield') entry.amount = Math.max(entry.amount || 0, amt);
       if (!cur) t.fx.push(entry);
       if (!good && u.side !== t.side) u.st.fx++;
       ev.push({ t: 'buff', uid: t.uid, id: f.id, turns: entry.turns, good: good, amount: entry.amount || 0 });
@@ -183,11 +185,13 @@
       if (to === 'random') { var out = []; for (var i = 0; i < (f.n || 1); i++) out.push(null); return out; }
       return ctx.primary && ctx.primary.alive ? [ctx.primary] : [];
     }
-    function friendlyTargets(u, sk, f) {
+    function friendlyTargets(u, sk, f, ctx) {
       var to = f.to || (sk.target === 'self' ? 'self' : sk.target === 'allies' ? 'allies' : 'lowest'), as = allies(u);
       if (to === 'self') return u.alive ? [u] : [];
       if (to === 'allies') return as;
-      var l = lowest(as); return l ? [l] : [];
+      /* the most wounded ally is picked once for one use of a skill, so its heal and its cleanse reach the same ally */
+      if (!ctx.low || !ctx.low.alive) ctx.low = lowest(as);
+      return ctx.low ? [ctx.low] : [];
     }
     function runFx(u, sk, list, ctx) {
       for (var i = 0; i < list.length; i++) {
@@ -201,9 +205,9 @@
             for (var h = 0; h < hits; h++) { if (!t.alive || !u.alive) break; damage(u, t, f, ctx); }
           }
         } else if (f.k === 'heal') {
-          friendlyTargets(u, sk, f).forEach(function (t) { heal(u, t, f.m ? effAtk(u) * f.m : t.max * f.pct); });
+          friendlyTargets(u, sk, f, ctx).forEach(function (t) { heal(u, t, f.m ? effAtk(u) * f.m : t.max * f.pct); });
         } else if (f.k === 'buff') {
-          friendlyTargets(u, sk, f).forEach(function (t) { addFx(u, t, f, true); });
+          friendlyTargets(u, sk, f, ctx).forEach(function (t) { addFx(u, t, f, true); });
         } else if (f.k === 'debuff') {
           hostileTargets(u, sk, f, ctx).forEach(function (t) {
             if (!t || !t.alive) return;
@@ -219,7 +223,7 @@
             ev.push({ t: 'tm', uid: t.uid, v: f.v });
           });
         } else if (f.k === 'cleanse') {
-          friendlyTargets(u, sk, f).forEach(function (t) {
+          friendlyTargets(u, sk, f, ctx).forEach(function (t) {
             var n = f.n || 1;
             for (var q = t.fx.length - 1; q >= 0 && n > 0; q--) if (!D.fx[t.fx[q].id].good) { var id = t.fx[q].id; t.fx.splice(q, 1); n--; ev.push({ t: 'unbuff', uid: t.uid, id: id, cleansed: true }); }
           });

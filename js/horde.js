@@ -82,8 +82,6 @@
     m = UI.modal({ title: d.name + ': pick a skill', cls: 'hd-helpmodal', body: body, actions: [UI.btn('Close', 'dark', function () { m.close(); })] });
   }
   function wlvl(id) { return H.weaponLevel(S.rank(id)); }
-  /* the lanes a wave comes down: a boss keeps to one lane of its side */
-  function waveLanes(kind, side, elite) { var sd = HD.sides[side] || HD.sides.A; return HD.kinds[kind].boss || elite ? [sd.lanes[Math.floor(sd.lanes.length / 2)]] : sd.lanes; }
   /* five small boxes for the five lanes, lit where something comes down */
   function lanePic(lanes) { var el = h('span.hd-lanes'); for (var l = 0; l < HD.lanes; l++) el.appendChild(h('i' + (lanes.indexOf(l) >= 0 ? '.on' : ''))); return el; }
   /* what stands in front of each lane: 'held' (a blade or a spear in that lane), 'reach' (only thrown or shot weapons cover it) or 'open' */
@@ -239,7 +237,7 @@
     grid.appendChild(foes);
     grid.appendChild(h('div.panel.pre-rewards', null, h('div.tiny.caps.gold', { text: 'Rewards for winning' }),
       h('div.rew', null, UI.icon('star', 24), 'Up to ', h('b', { text: '3 stars' }), ' for the stronghold'),
-      h('div.rew', null, UI.icon('silver', 24), h('b', { text: W.fmt(st.silver * (first ? 3 : 1)) }), ' Silver', first ? h('span.tag.legendary', { text: 'First win ×3' }) : null),
+      h('div.rew', null, UI.icon('silver', 24), h('b', { text: W.fmt(S.fightSilver(st, true, team)) }), ' Silver', first ? h('span.tag.legendary', { text: 'First win ×3' }) : null),
       h('div.rew', null, UI.icon('upgrade', 24), h('b', { text: W.fmt(xpFor(st, team)) }), ' experience for each hero'),
       first ? UI.matRows(st.boss ? D.rewards.firstClearBoss : D.rewards.firstClear, 24, ', first win') : null,
       h('div.tiny.dim', { style: 'margin-top:6px', text: '3 stars: 70% of the gate is still standing. 2 stars: 35%. Heroes do not fall in this mode; the gate does.' })));
@@ -336,7 +334,7 @@
     st.waves.forEach(function (w) {
       if (w[5]) return;
       var K = HD.kinds[w[1]], sd = HD.sides[w[4]] || HD.sides.A, el = w[6] === 'elite';
-      wl.appendChild(h('div.hd-wave' + (K.boss || el ? '.boss' : ''), null, h('span.t', { text: mmss(w[0]) }), lanePic(waveLanes(w[1], w[4], el)),
+      wl.appendChild(h('div.hd-wave' + (K.boss || el ? '.boss' : ''), null, h('span.t', { text: mmss(w[0]) }), lanePic(H.waveLanes({ kind: w[1], side: w[4], elite: el })),
         h('span.grow', null, h('b', { text: el ? 'Elite ' + K.one : K.name }), !el && w[2] > 1 ? ' ×' + w[2] : '', h('span.dim', { text: '  ' + sd.name }))));
     });
     pl.appendChild(wl);
@@ -385,6 +383,7 @@
     var f = cur; if (!f) return; cur = null; f.dead = true;
     cancelAnimationFrame(f.raf); window.removeEventListener('keydown', f.onKey);
     UI.bgPause(false); UI.music('camp');
+    UI.closeModals();      /* a card still waiting to be picked, or a pause window, goes with the fight */
   }
 
   /* ---------- where things are on the screen ---------- */
@@ -952,7 +951,7 @@
     S.hordeManned().forEach(function (k) { defs[k] = all[k]; });
     var f = cur = { n: n, st: st, team: team, defs: defs, dead: false, ended: false, done: false, paused: false, loading: true, speed: W.clamp(S.d.horde.speed || 1, 1, 3), auto: !!S.d.horde.auto && S.hordeAutoOpen(), lastFx: {},
       clock: 0, real: 0, last: 0, acc: 0, w: 0, h: 0, U: 80, by: {}, corpses: [], fx: [], texts: [], list: [], timers: [], sheets: {}, imgs: {}, lastSfx: {}, bosses: 0,
-      shakeAt: -9, shakeAmp: 4, endAt: 0, gateHit: -9, flashAt: -9, hudNext: '', sel: -1, drag: null, moved: false, warns: [], struck: [0, 0, 0, 0, 0], hudGate: -1, hudLeft: -1, hudSec: -1, hudWard: -1 };
+      shakeAt: -9, shakeAmp: 4, endAt: 0, gateHit: -9, flashAt: -9, hudNext: '', sel: -1, drag: null, moved: false, warns: [], struck: [0, 0, 0, 0, 0], hudGate: -1, hudPct: -1, hudLeft: -1, hudSec: -1, hudWard: -1 };
     f.b = H.create({ stage: st, heroes: team.map(function (id) { return H.heroSpec(id, S.stats(id), S.level(id), S.rank(id), wall.indexOf(id), S.hordePick(id) < 0 ? undefined : S.hordePick(id)); }), defs: defs, gate: S.hordeLevel('gate'),
       seed: ((Date.now() & 0xfffffff) ^ Math.floor(Math.random() * 1e9)) >>> 0, auto: f.auto ? 'near' : null,
       towers: S.hordeLevel('towers'), hall: S.hordeLevel('hall'), horn: S.hordeLevel('horn'), rune: S.hordeLevel('rune'), pick: 'ask' });
@@ -997,7 +996,7 @@
     f.canvas.addEventListener('pointerdown', onDown); f.canvas.addEventListener('pointermove', onMove);
     f.canvas.addEventListener('pointerup', onUp); f.canvas.addEventListener('pointercancel', onCancel);
     f.onKey = function (ev) {
-      if (cur !== f || f.ended || f.paused) return;      /* a pause screen is open: the keys are for its sliders and buttons */
+      if (cur !== f || f.ended || f.paused || f.offerOpen) return;      /* a pause screen is open: the keys are for its sliders and buttons. A card is waiting: the fight waits for the pick */
       var k = ev.key, hs = f.b.heroes;
       if (ev.metaKey || ev.ctrlKey || ev.altKey) return;      /* a browser shortcut, not a key for the fight */
       if (k >= '1' && k <= '5') useSpecial(f, +k - 1);
@@ -1007,7 +1006,7 @@
         var ord = hs.map(function (x) { return x.i; }).sort(function (a, c) { return hs[a].place - hs[c].place; }), at = ord.indexOf(f.sel);
         f.sel = ord[at < 0 ? (ev.shiftKey ? ord.length - 1 : 0) : (at + (ev.shiftKey ? ord.length - 1 : 1)) % ord.length];
       }
-      else if (k === 'ArrowLeft' || k === 'ArrowUp' || k === 'ArrowRight' || k === 'ArrowDown') { ev.preventDefault(); if (f.sel >= 0) sendHero(f, f.sel, hs[f.sel].place + (k === 'ArrowLeft' || k === 'ArrowUp' ? -1 : 1)); }
+      else if (k === 'ArrowLeft' || k === 'ArrowUp' || k === 'ArrowRight' || k === 'ArrowDown') { ev.preventDefault(); var to = f.sel >= 0 ? H.keyPlace(hs[f.sel].place, k === 'ArrowLeft' || k === 'ArrowUp' ? -1 : 1) : -1; if (to >= 0) sendHero(f, f.sel, to); }
       else if (k === 'Escape' && f.sel >= 0) f.sel = -1;
       else if (k === 'a' || k === 'A') setAuto(f, !f.auto);
       else if (k === ' ') { ev.preventDefault(); f.speedEl.click(); }
@@ -1026,13 +1025,13 @@
     var el = f.nextEl, b = f.b, x = f.sel >= 0 ? b.heroes[f.sel] : null, w = f.loading ? null : b.next();
     el.textContent = '';
     if (x) { el.appendChild(h('div.hd-nextline.move', null, UI.face(x.id, 24), h('span', null, 'Tap a place on the wall, a tower or a lane to send ', h('b', { text: x.name }), ' there.'))); el.appendChild(h('div.hd-hint.small', { text: x.name + ' here: ' + jobAt(x.id, x.place).text })); return; }
-    if (w) el.appendChild(h('div.hd-nextline', null, lanePic(waveLanes(w.kind, w.side, w.elite)), h('span', null, (w.act + 1) + '/' + HD.acts.n + ' · Next: ', h('b', { text: waveName(w.kind, w.n, w.elite) }), ' · ' + HD.sides[w.side].name + ' · ' + Math.max(0, Math.ceil(w.t - b.t)) + ' s')));
+    if (w) el.appendChild(h('div.hd-nextline', null, lanePic(H.waveLanes(w)), h('span', null, (w.act + 1) + '/' + HD.acts.n + ' · Next: ', h('b', { text: waveName(w.kind, w.n, w.elite) }), ' · ' + HD.sides[w.side].name + ' · ' + Math.max(0, Math.ceil(w.t - b.t)) + ' s')));
     else if (!f.loading) el.appendChild(h('div.hd-nextline', null, h('span', { text: 'The last wave is on the road.' })));
     if (!f.moved) el.appendChild(h('div.hd-hint.small', { text: 'Move: tap a hero on the wall, then a place. Aim: tap an enemy. Ultimate: tap a picture at the left when it says READY.' }));
   }
   function hud(f) {
-    var b = f.b, g = b.gate, gp = Math.max(0, g.hp / g.max), gs = Math.round(gp * 200), i, j, x, el, c, st, q, wd;
-    if (gs !== f.hudGate) { f.hudGate = gs; f.gateFill.style.width = (gs / 2) + '%'; f.gateNum.textContent = Math.ceil(gp * 100) + '%'; f.gateEl.className = 'hd-meter gate' + (gp < HD.stars[1] ? ' low' : gp < HD.stars[0] ? ' mid' : ''); }
+    var b = f.b, g = b.gate, gp = Math.max(0, g.hp / g.max), gs = Math.round(gp * 200), pct = H.gatePct(gp), i, j, x, el, c, st, q, wd;
+    if (gs !== f.hudGate || pct !== f.hudPct) { f.hudGate = gs; f.hudPct = pct; f.gateFill.style.width = (gs / 2) + '%'; f.gateNum.textContent = pct + '%'; f.gateEl.className = 'hd-meter gate' + (gp < HD.stars[1] ? ' low' : gp < HD.stars[0] ? ' mid' : ''); }
     wd = Math.round(Math.min(1, b.wardLeft()) * 200); if (wd !== f.hudWard) { f.hudWard = wd; f.wardFill.style.width = (wd / 2) + '%'; }      /* a ward on the gate, as a pale strip over the bar */
     var left = b.left(); if (left !== f.hudLeft) { f.hudLeft = left; f.leftFill.style.width = (100 * left / Math.max(1, b.total)) + '%'; f.leftNum.textContent = left; }
     var sec = Math.floor(b.t); if (sec !== f.hudSec) {
@@ -1117,7 +1116,7 @@
     for (i = f.warns.length - 1; i >= 0; i--) {
       var wv = f.warns[i], left = wv.t - b.t;
       if (left < -1.5) { f.warns.splice(i, 1); continue; }
-      var lanes = waveLanes(wv.kind, wv.side);
+      var lanes = H.waveLanes(wv);
       ctx.fillStyle = 'rgba(255,96,60,' + (left > 0 ? 0.11 + 0.06 * Math.sin(f.real * 7) : 0.11 * (1 + left / 1.5)) + ')';
       for (j = 0; j < lanes.length; j++) { z = H.laneS(lanes[j]); quad(ctx, f, 0.4, 1.12, z - 0.19, z + 0.19); ctx.fill(); }
     }
@@ -1156,7 +1155,7 @@
     var b = f.b, g = f.geo, ux = -g.ax / g.len, uy = -g.ay / g.len, z = Math.max(7, f.U * 0.1), i, j, k;
     ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (i = 0; i < f.warns.length; i++) {
-      var wv = f.warns[i], left = wv.t - b.t, al = left > 0 ? 1 : Math.max(0, 1 + left / 1.5), lanes = waveLanes(wv.kind, wv.side), ms = 0, md = 1;
+      var wv = f.warns[i], left = wv.t - b.t, al = left > 0 ? 1 : Math.max(0, 1 + left / 1.5), lanes = H.waveLanes(wv), ms = 0, md = 1;
       for (j = 0; j < lanes.length; j++) {
         var d0 = f.warnD[lanes[j]], ls = H.laneS(lanes[j]); ms += ls / lanes.length; md = Math.min(md, d0);
         for (k = 0; k < 2; k++) {
@@ -1346,7 +1345,7 @@
       inner.appendChild(h('p.small.dim', { style: 'text-align:center;margin:10px 0', text: 'The gate fell with ' + (res.total - res.kills) + ' of the horde still coming. Look at what did the work, and where the gate was struck, then try other places on the wall, other heroes or defences, or build the stronghold another way: taking it down is free. You keep a share of the Silver and experience.' }));
     }
     function cell(a, b) { return h('div', null, h('div.tiny.dim', { text: a }), h('b', { text: b })); }
-    inner.appendChild(h('div.panel.tight.hd-sum', null, cell('Gate left', Math.round(res.gate * 100) + '%'), cell('Time', mmss(res.time)), cell('Enemies down', res.kills + ' / ' + res.total), cell('Moves', String(res.moves || 0))));
+    inner.appendChild(h('div.panel.tight.hd-sum', null, cell('Gate left', H.gatePct(res.gate) + '%'), cell('Time', mmss(res.time)), cell('Enemies down', res.kills + ' / ' + res.total), cell('Moves', String(res.moves || 0))));
     var mendTot = 0, ultTot = 0, hitTot = 0;
     res.rows.forEach(function (r) { mendTot += r.mended || 0; ultTot += r.used || 0; }); f.struck.forEach(function (v) { hitTot += v; });
     inner.appendChild(h('div.panel.tight.hd-sum', null, cell('Gate damage taken', W.fmt(Math.round(hitTot))), cell('Gate mended', W.fmt(Math.round(mendTot))), cell('Skills set off', String(ultTot)), cell('Cards picked', String((res.picks || []).length))));
@@ -1369,7 +1368,7 @@
       if (r.help === 'haste') out.push(chip('song', 'Quickened ' + plural(r.beside, 'hero', 'heroes') + ' beside them', r.beside ? 'good' : 'warn'));
       if (r.help === 'might') out.push(chip('rally', 'Emboldened ' + plural(r.beside, 'hero', 'heroes') + ' beside them', r.beside ? 'good' : 'warn'));
       if (r.slows) out.push(chip('freeze', 'Slowed ' + plural(r.slows, 'enemy', 'enemies'), 'good'));
-      if (r.fights === false) out.push(chip('lock', 'Did not strike: a blade or a spear cannot from a tower', 'warn'));
+      if (r.idle) out.push(chip('lock', 'Did not strike: a blade or a spear cannot from a tower', 'warn'));
       return out;
     }
     var rows = res.rows, top = 1, tot = 0;

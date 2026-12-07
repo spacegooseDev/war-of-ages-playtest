@@ -241,7 +241,7 @@
   function chooseHero(itemId) {
     var it = S.item(itemId); if (!it) return;
     var ids = S.ownedIds().sort(function (a, b) { return S.power(b) - S.power(a); });
-    var m = UI.modal({ title: 'Who gets it?', wide: true, onclose: function () { UI.refresh(); }, body: h('div.grid.heroes', null, ids.map(function (id) {
+    var m = UI.modal({ title: 'Who gets it?', wide: true, onclose: function () { if (UI.cur && UI.cur.name !== 'battle') UI.refresh(); }, body: h('div.grid.heroes', null, ids.map(function (id) {
       var cur = S.itemsOf(id)[it.slot], better = swapGain(it, id, cur);
       return UI.heroCard(id, { level: S.level(id), sub: !cur ? 'Empty slot' : better > 0.05 ? 'Better' : 'Not better', onclick: function () { S.equip(id, itemId); UI.sfx('equip'); UI.toast(D.heroes[id].name + ' now has ' + it.name + '.'); m.close(); } });
     })) });

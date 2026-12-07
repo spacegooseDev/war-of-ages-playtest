@@ -7,7 +7,8 @@
     try { if (W.Tex) W.Tex.apply(document.documentElement); } catch (e) { console.warn(e); }
     UI.applySound();
     var unlocked = false;
-    function unlock() { if (unlocked) return; unlocked = true; try { if (W.Sfx) { W.Sfx.unlock(); UI.applySound(); W.Sfx.music('camp'); } } catch (e) {} }
+    /* every touch or key wakes the sound again, because a phone may not let the first one start it; the settings and the camp music are set once */
+    function unlock() { try { if (W.Sfx) { W.Sfx.unlock(); if (!unlocked) { unlocked = true; UI.applySound(); W.Sfx.music('camp'); } } } catch (e) {} }
     ['pointerdown', 'touchend', 'keydown', 'click'].forEach(function (n) { window.addEventListener(n, unlock, { passive: true }); });
     document.addEventListener('contextmenu', function (e) { if (e.target && e.target.tagName !== 'TEXTAREA' && e.target.tagName !== 'INPUT') e.preventDefault(); });
     UI.startBackground();

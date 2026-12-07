@@ -128,7 +128,7 @@
   /* ================= Getting ready ================= */
   UI.screen('prefight', { nav: 'campaign', render: function (p, prm) {
     var stage = D.stage(prm.ch, prm.st, prm.hard), ss = S.stageState(stage.key), team = S.d.team.slice();
-    var first = !ss.clears;
+    var first = S.firstWin(stage);   /* the same reading the payout uses, so the first-win marks match what is paid */
     p.appendChild(h('div.row.pre-head', null,
       UI.btn('', 'dark iconbtn', function () { UI.go('campaign', { ch: prm.ch, hard: prm.hard }); }, { icon: 'back', sound: 'ui_back' }),
       h('div.grow', null, h('h2', { text: stage.name }),
@@ -147,7 +147,7 @@
     grid.appendChild(foes);
     var xp = D.stageHeroXp(prm.ch, prm.st, prm.hard);
     var rew = h('div.panel.pre-rewards', null, h('div.tiny.caps.gold', { text: 'Rewards for winning' }),
-      h('div.rew', null, UI.icon('silver', 24), h('b', { text: W.fmt(stage.silver * (first ? 4 : 1)) }), ' Silver', first ? h('span.tag.legendary', { text: 'First win ×4' }) : null),
+      h('div.rew', null, UI.icon('silver', 24), h('b', { text: W.fmt(S.fightSilver(stage, true, team)) }), ' Silver', first ? h('span.tag.legendary', { text: 'First win ×4' }) : null),
       h('div.rew', null, UI.icon('upgrade', 24), h('b', { text: W.fmt(xp) }), ' experience for each hero'),
       h('div.rew', null, UI.icon('chest', 24), 'One piece of tier ' + stage.tier + ' gear'),
       first ? matRows(stage.boss ? D.rewards.firstClearBoss : D.rewards.firstClear, 24, ', first win') : null,
@@ -255,12 +255,12 @@
     if (o.result && o.result.stats && o.result.stats.length) inner.appendChild(fightNumbers(o.result));
     if (win && out.stars < 3 && tips.length) inner.appendChild(W.Learn.tipsPanel('For 3 stars', 'A hero fell. Three stars needs all of them standing at the end.', tips, 2, away, function () { o.replay(); }));
     if (out.item) {
-      var it = out.item;
-      inner.appendChild(h('div.panel.tight.res-item', { onclick: function () { UI.sfx('ui_tap'); UI.itemModal(it.id); } },
+      var it = out.item, fate = S.dropFate(out);   /* sold on the spot as junk, held because the bag was full, or in the bag */
+      inner.appendChild(h('div.panel.tight.res-item' + (fate === 'sold' ? '.sold' : ''), fate === 'sold' ? null : { onclick: function () { UI.sfx('ui_tap'); UI.itemModal(it.id); } },
         h('div.res-itemcard', null, UI.itemCard(it, { size: 44 })),
         h('div.grow', null, h('div.nm.' + it.rarity + '-text', { text: it.name }),
           h('div.small', { text: UI.statText(it.main, C.itemMainValue(it)) + '  ·  ' + D.rarity[it.rarity].name + ' · Tier ' + it.tier }),
-          h('div.tiny' + (out.itemHeld ? '.gold' : '.dim'), { text: out.itemHeld ? (S.bagRoom() > 0 ? 'Your bag was full when this piece dropped, so it is held for you. There is room now: keep it or sell it on the Gear screen.'
+          h('div.tiny' + (fate === 'held' ? '.gold' : '.dim'), { text: fate === 'sold' ? 'Sold as junk by your rules.' : fate === 'held' ? (S.bagRoom() > 0 ? 'Your bag was full when this piece dropped, so it is held for you. There is room now: keep it or sell it on the Gear screen.'
             : 'Your bag is full, so this piece is held for you. Keep it or sell it on the Gear screen.') : 'Tap to look at it. Put it on a hero from the Heroes screen.' }))));
     }
     var notes = [];

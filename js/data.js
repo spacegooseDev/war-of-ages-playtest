@@ -206,7 +206,7 @@
       passive: { id: 'verse', name: 'Long Memory', desc: 'Helpful effects Old Njal gives last 1 turn longer.' },
       skills: [
         S('njal1', 'Rebuke', 'curse', 0, 'magic', 'enemy', 'Strikes one enemy. 40% chance to lower its Attack for 2 turns.', [{ k: 'dmg', m: 0.9 }, { k: 'debuff', id: 'atkDown', turns: 2, chance: 0.4 }]),
-        S('njal2', 'Outlawed', 'mark', 3, 'magic', 'enemy', 'Marks one enemy for 2 turns, so it takes 25% more damage, and lowers its Defense.', [{ k: 'dmg', m: 1.0 }, { k: 'debuff', id: 'mark', turns: 2, chance: 1 }, { k: 'debuff', id: 'defDown', turns: 2, chance: 0.8 }]),
+        S('njal2', 'Outlawed', 'mark', 3, 'magic', 'enemy', 'Marks one enemy for 2 turns, so it takes 25% more damage. 80% chance to lower its Defense for 2 turns.', [{ k: 'dmg', m: 1.0 }, { k: 'debuff', id: 'mark', turns: 2, chance: 1 }, { k: 'debuff', id: 'defDown', turns: 2, chance: 0.8 }]),
         S('njal3', 'Call the Thing', 'rally', 5, 'support', 'allies', 'Raises every ally\'s Attack and Speed for 2 turns.', [{ k: 'buff', id: 'atkUp', turns: 2, to: 'allies' }, { k: 'buff', id: 'spdUp', turns: 2, to: 'allies' }])
       ] },
     svanhild: { id: 'svanhild', name: 'Svanhild', title: 'Storm-Caller', age: 'viking', role: 'attack', rarity: 'legendary',
@@ -524,7 +524,7 @@
       leif: { kind: 'blast', id: 'blast', name: 'Run Them Ragged', icon: 'volley', every: 60, dmg: 1.6, pierce: 0.7, reach: 0.7, wide: 0.6, push: 0.12, text: 'An axe at every enemy they cover, and each is knocked back up the road.' },
       thyra: { kind: 'blast', id: 'blast', name: 'Whirl', icon: 'storm', every: 55, dmg: 1.5, reach: 0.2, wide: 0.6, times: 2, need: 3, text: 'Strikes everything at the wall in their lane and the lanes beside it, twice.' },
       njal: { kind: 'team', id: 'team', name: 'Call the Thing', icon: 'rally', every: 65, dur: 8, might: 0.4, text: 'Every hero hits 40% harder for 8 seconds.' },
-      svanhild: { kind: 'blast', id: 'blast', name: 'Maelstrom', icon: 'storm', every: 70, dmg: 1.3, pierce: 0.5, reach: 1, wide: 9, stun: 1.5, chance: 0.35, need: 8, text: 'A storm strikes every enemy on the road; about one in three is stunned.' },
+      svanhild: { kind: 'blast', id: 'blast', name: 'Maelstrom', icon: 'storm', every: 70, dmg: 1.3, pierce: 0.5, reach: 1, wide: 9, stun: 1.5, chance: 0.35, need: 8, text: 'A storm strikes every enemy on the road. 35% chance to stun each.' },
       arnbjorg: { kind: 'hold', id: 'hold', name: 'Plant the Shield', icon: 'guard', every: 55, dur: 6, cut: 0.6, text: 'The stretch of wall she guards (her lane and one each side, or around her tower) takes 60% less damage for 6 seconds.' },
       ingunn: { kind: 'mend', id: 'mend', name: 'Healing Song', icon: 'heal', every: 60, heal: 0.15, text: 'Restores 15% of the gate at once.' },
       grim: { kind: 'strike', id: 'strike', name: 'Barbed Snare', icon: 'trap', every: 55, dmg: 3, pierce: 0.45, reach: 0.2, wide: 0.2, bleed: 3, bleedT: 4, sunder: 0.5, sunderT: 6, text: '3 blows on the strongest enemy at the wall in his lane; it bleeds for 3 more blows over 4 seconds and its armour is halved for 6 seconds.' },
@@ -805,6 +805,20 @@
 
   /* ---------- Patch notes: what changed in each build, newest first. Shown from the camp and from Settings. ---------- */
   D.patchNotes = [
+    { v: '0.14.1', date: '7 Dec 2026', title: 'Fixes', items: [
+      'Eira\'s Poultice now removes a harm from the same ally it heals. Before, it could heal one hero and take the harm off another.',
+      'Results screen: giving the piece you just won to a hero no longer starts the same fight again.',
+      'Results screen: when the piece a fight dropped was sold straight away by your junk rules, its card now says so. Before, it asked you to tap it and then said the piece was gone.',
+      'Ketil: lost fights now pay 10% more Silver with him on the team too, in the Campaign and in Horde Defense, as his text says. The Silver shown before a fight now counts him.',
+      'Old Njal\'s Outlawed now says that its Defense drop has an 80% chance, and Svanhild\'s Maelstrom in Horde Defense now says that its stun has a 35% chance. The chances have not changed.',
+      'Fight report: when a smaller Shield is cast over a larger one, the damage soaked is now counted for the hero who gave the larger one.',
+      'Horde Defense: the gate\'s percentage is now rounded down, on the meter and on the results. Before, a gate just under 70% could show as 70% and still earn 2 stars.',
+      'Horde Defense report: a hero who fought and was moved to a tower at the end no longer gets the red "Did not strike" note.',
+      'Horde Defense: the red warning for an elite now covers the one lane it walks down. Before, it covered three.',
+      'Horde Defense now remembers speed 3×. Before, it went back to 1× each time the game was opened.',
+      'Horde Defense with a keyboard: while a card is waiting to be picked, the keys no longer move heroes or open Pause behind it, and a card can no longer be left over the next screen. An arrow key at the last tower now does nothing, where it used to say the tower was not built.',
+      'On some phones the sound did not start with the first tap. The game now tries again on every tap until it plays.',
+      'A save code with a damaged hero or stage in it can no longer stop the game from loading.'] },
     { v: '0.14.0', date: '7 Dec 2026', title: 'Advanced sets and a bigger bag', items: [
       'Four new gear sets, nine in all. Boar is a new basic set: 2 pieces give Attack +6% and Health +6%, and every pair counts, as with the other basic sets.',
       'Three sets are advanced: Longship, Anvil and Wellspring. They give nothing for 2 or 3 pieces. When one hero wears all 4 (weapon, helm, armor and charm), they give a much bigger bonus. Longship: Attack +30% and Critical chance +15%. Anvil: Defense +30% and Health +20%. Wellspring: Speed +25% and Health +20%.',

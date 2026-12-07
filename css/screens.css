@@ -57,7 +57,7 @@ canvas.figure { display: block; margin: 0 auto; max-width: 100%; }
 .bigstars { display: flex; justify-content: center; gap: 6px; margin: 2px 0; }
 .bigstar { animation: starpop 0.45s backwards; } @keyframes starpop { from { transform: scale(2.4) rotate(-25deg); opacity: 0; } }
 .res-hero { display: flex; align-items: center; gap: 9px; padding: 4px 0; } .res-hero .bar { margin: 3px 0 2px; height: 7px; } .res-hero .nm { font-size: 14px; }
-.res-item { display: flex; align-items: center; gap: 10px; cursor: pointer; } .res-itemcard { width: 62px; flex: 0 0 auto; }
+.res-item { display: flex; align-items: center; gap: 10px; cursor: pointer; } .res-item.sold { cursor: default; } .res-itemcard { width: 62px; flex: 0 0 auto; }
 .res-note { display: flex; align-items: center; gap: 7px; padding: 6px 10px; border-radius: 7px; background: rgba(215,164,64,0.13); border: 1px solid rgba(215,164,64,0.45); font-size: 14.5px; }
 .res-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 6px; }
 /* Campaign results: the report scrolls, the buttons stay in view under it */

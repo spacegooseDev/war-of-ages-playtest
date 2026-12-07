@@ -42,6 +42,7 @@
     return d;
   }
   function own(o, k) { return typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k); }
+  function plain(o) { return !!o && typeof o === 'object' && !Array.isArray(o); }
   function repair(d) {
     var f = S.fresh();
     if (!d || typeof d !== 'object' || (d.v !== 1 && d.v !== 2)) return f;
@@ -55,7 +56,9 @@
     if (!Array.isArray(d.team)) d.team = [];
     if (typeof d.silver !== 'number' || !(d.silver >= 0)) d.silver = 0;
     if (typeof d.nextItem !== 'number') d.nextItem = 1 + d.items.reduce(function (a, it) { return Math.max(a, it.id || 0); }, 0);
-    for (var id in d.heroes) { if (!D.heroes[id]) { delete d.heroes[id]; continue; } var h = d.heroes[id]; h.lvl = W.clamp(Math.round(h.lvl) || 1, 1, D.maxLevel); h.xp = Math.max(0, Math.round(h.xp) || 0); h.rank = W.clamp(Math.round(h.rank) || 0, 0, D.summon.rankMax); h.copies = Math.max(0, Math.round(h.copies) || 0); }
+    /* a hero's record or a stage's record that is not an object cannot be read: it is dropped, as if it had never been there */
+    for (var sk0 in d.stages) if (!plain(d.stages[sk0])) delete d.stages[sk0];
+    for (var id in d.heroes) { if (!D.heroes[id] || !plain(d.heroes[id])) { delete d.heroes[id]; continue; } var h = d.heroes[id]; h.lvl = W.clamp(Math.round(h.lvl) || 1, 1, D.maxLevel); h.xp = Math.max(0, Math.round(h.xp) || 0); h.rank = W.clamp(Math.round(h.rank) || 0, 0, D.summon.rankMax); h.copies = Math.max(0, Math.round(h.copies) || 0); }
     D.starters.forEach(function (id) { if (!d.heroes[id]) d.heroes[id] = { lvl: 1, xp: 0, rank: 0, copies: 0 }; });
     d.joinNote = Array.isArray(d.joinNote) ? d.joinNote.filter(function (id) { return typeof id === 'string' && d.heroes[id]; }) : [];
     d.items = d.items.filter(function (it) { return it && D.slots[it.slot] && D.sets[it.set] && D.rarity[it.rarity]; });
@@ -94,7 +97,7 @@
     if (Array.isArray(hd.wall) && hd.wall.length === D.horde.places.length) while (hd.wall.length < hwn) hd.wall.push(null);
     if (hd.wall !== undefined && !(Array.isArray(hd.wall) && hd.wall.length === hwn)) delete hd.wall;
     hd.defs = Array.isArray(hd.defs) ? hd.defs.filter(function (k) { return D.horde.defs[k]; }) : fh.defs;
-    hd.bonus = Math.max(0, Math.round(hd.bonus) || 0); hd.auto = !!hd.auto; hd.speed = hd.speed === 2 ? 2 : 1;
+    hd.bonus = Math.max(0, Math.round(hd.bonus) || 0); hd.auto = !!hd.auto; hd.speed = hd.speed === 2 || hd.speed === 3 ? hd.speed : 1;
     /* the skill each hero brings to the wall: 0 to 2, in the order of the hero's skills */
     if (!hd.picks || typeof hd.picks !== 'object' || Array.isArray(hd.picks)) hd.picks = {};
     for (var pk in hd.picks) { var kt = D.horde.kit[pk], pv = hd.picks[pk]; if (!kt || !(pv >= 0 && pv < kt.length && pv === Math.floor(pv))) delete hd.picks[pk]; }
@@ -529,6 +532,21 @@
     if (n) S.save(); return { n: n, cost: cost };
   };
   S.upgradeMax = function (itemId) { var n = 0, boosted = 0, r; while (n < 30 && (r = S.upgrade(itemId))) { n++; if (r.boosted) boosted++; } return { n: n, boosted: boosted }; };
+  /* Would a win of this stage be its first? The stage's record says so only with a count of wins of exactly 0, which is
+     how both payouts read it. The Silver sum below reads it here, and so do the first-win marks shown before a
+     Campaign fight, so a mark cannot say one thing and the amount beside it another. */
+  S.firstWin = function (stage) { return (stage.key === 'd' + stage.n ? S.hordeStage(stage.n) : S.stageState(stage.key)).clears === 0; };
+  /* The Silver a fight pays: a Campaign or a Horde Defense stage, won or lost, with this team. A first win pays 4 times
+     over in the Campaign and 3 times in Horde Defense, a loss pays 15%, and Ketil on the team adds 10% to all of them.
+     Both payouts and both amounts shown before a fight come from here. A payout asks before it counts the win. */
+  S.fightSilver = function (stage, win, team) {
+    var horde = stage.key === 'd' + stage.n, first = S.firstWin(stage);
+    var plunder = team.indexOf('ketil') >= 0 ? 1.1 : 1;
+    return Math.round(stage.silver * (win ? (first ? (horde ? 3 : 4) : 1) : 0.15) * plunder);
+  };
+  /* Where the piece a win dropped is now: 'sold' (sold on the spot as junk, by the player's rules), 'held' (the bag was
+     full) or 'bag'. The results screen words the piece's card by this. */
+  S.dropFate = function (out) { return out.autoSold && out.autoSold.item ? 'sold' : out.itemHeld ? 'held' : 'bag'; };
   S.applyResult = function (stage, result, team, r) {
     r = r || rnd;
     var d = S.d, st = d.stages[stage.key] || (d.stages[stage.key] = { stars: 0, clears: 0 });
@@ -542,11 +560,10 @@
     out.lossRun = d.stats.lossRun;
     function pay(pack) { for (var k in pack) out.mats[k] = (out.mats[k] || 0) + pack[k]; }
     d.stats.fights++;
-    var plunder = team.indexOf('ketil') >= 0 ? 1.1 : 1;
+    out.silver = S.fightSilver(stage, result.win, team);
     if (result.win) {
       d.stats.wins++;
       out.firstClear = st.clears === 0;
-      out.silver = Math.round(stage.silver * (out.firstClear ? 4 : 1) * plunder);
       out.heroXp = D.stageHeroXp(stage.ch, stage.st, stage.hard);
       if (out.firstClear) { pay(stage.boss ? R.firstClearBoss : R.firstClear); if (stage.bigBoss) pay(R.chapterBoss); }
       if (result.stars >= 3 && st.stars < 3) pay(R.threeStars);
@@ -572,7 +589,6 @@
         if (jl.length) { d.silver += jt; d.items = d.items.filter(function (x) { return jl.indexOf(x) < 0; }); out.autoSold = { n: jl.length, silver: jt, item: jl.indexOf(out.item) >= 0 }; }
       }
     } else {
-      out.silver = Math.round(stage.silver * 0.15);
       out.heroXp = Math.round(D.stageHeroXp(stage.ch, stage.st, stage.hard) * 0.25);
     }
     d.silver += out.silver; d.stats.silver += out.silver;
@@ -670,18 +686,16 @@
     var out = { win: res.win, stars: res.stars, firstClear: false, newStars: 0, silver: 0, mats: {}, heroXp: 0, levelUps: [], accountUps: 0 };
     function pay(pack) { for (var k in pack) out.mats[k] = (out.mats[k] || 0) + pack[k]; }
     d.stats.fights++;
-    var plunder = team.indexOf('ketil') >= 0 ? 1.1 : 1;
+    out.silver = S.fightSilver(stage, res.win, team);
     if (res.win) {
       d.stats.wins++;
       out.firstClear = hs.clears === 0;
-      out.silver = Math.round(stage.silver * (out.firstClear ? 3 : 1) * plunder);
       out.heroXp = stage.heroXp;
       if (out.firstClear) pay(stage.boss ? R.firstClearBoss : R.firstClear);
       if (res.stars > hs.stars) { out.newStars = res.stars - hs.stars; hs.stars = res.stars; }
       hs.clears++;
       if (!hs.best || res.time < hs.best) hs.best = Math.round(res.time);
     } else {
-      out.silver = Math.round(stage.silver * 0.15);
       out.heroXp = Math.round(stage.heroXp * 0.25);
     }
     d.silver += out.silver; d.stats.silver += out.silver;
