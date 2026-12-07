@@ -5,7 +5,7 @@
    front of their place; a hero on a tower aims down every lane, but not right under the wall. The player sets the
    places before the fight and moves heroes during it; a hero never changes place on their own.
    A stage comes in three assaults. An elite closes each of the first two and a boss the last. When one of them falls
-   with more still to come, the fight stops and a few champions are offered a new skill for the rest of that fight.
+   with more still to come, the fight stops and a few champions are each offered a card for the rest of that fight: a second skill to learn, or a change to one they hold.
    Every champion has an ultimate of their own, set off by the player when it is charged. */
 (function () {
   var root = typeof window !== 'undefined' ? window : globalThis;
@@ -39,15 +39,87 @@
   H.skillAt = function (u, weapon, place) { if (place < NW || !H.melee(weapon) || !H.strikes(u)) return 'full'; return u.heal || u.soft ? 'part' : 'none'; };
   H.styleOf = function (id) { return (HD.heroWeapon[id] || 'blade') === 'blade' ? (HD.heroStyle[id] || '') : ''; };
   H.helpOf = function (id) { return D.heroes[id].role === 'support' ? (HD.heroHelp[id] || 'mend') : ''; };
-  /* does a skill suit a hero? x: { weapon, role, style, help, fights } */
-  H.skillFits = function (key, x) {
-    if (HD.skills[key].fight && x.fights === false) return false;
-    if (key === 'more') return x.style !== 'duel';
-    if (key === 'brace') return x.role === 'defense';
-    if (key === 'salve') return x.help === 'mend';
-    return true;
+  var LANE = 0.4;      /* the gap between two lanes, across the wall */
+  /* Does one of the eight changes suit a skill? x: { fights, back }, the hero where they stand; mods: the changes the skill carries already. */
+  H.changeFits = function (key, u, x, mods) {
+    var C = HD.changes[key], hits = !!u && H.strikes(u) && x.fights !== false;
+    if (!C || !u || (mods && mods.indexOf(key) >= 0)) return false;
+    if (key === 'wind') return true;
+    if (key === 'more') return u.kind === 'hold' || (hits && (u.kind !== 'blast' || !!u.max || (u.wide < 1.6 && (!x.back || !!u.lane))));
+    if (key === 'frost') return hits && !(u.slow >= C.slow);
+    if (key === 'stagger') return hits && (!u.stun || !!u.chance);
+    if (key === 'shove') return hits && !u.push;
+    if (key === 'quick') return x.fights !== false && u.kind !== 'fury' && !(u.haste >= C.amt);
+    if (key === 'salve') return !!u.heal || (!!u.mend && hits);
+    if (key === 'brace') return u.kind === 'shield' || u.kind === 'hold' || (u.kind === 'team' && !!u.gate);
+    return false;
   };
-  H.skillText = function (key, weapon) { var t = HD.skills[key].text; return typeof t === 'string' ? t : (t[weapon] || ''); };
+  /* The skill with one change worked in. Always a copy: the hero's skill outside this fight is never touched. */
+  H.changed = function (u, key) {
+    var C = HD.changes[key], v = {}, k;
+    for (k in u) v[k] = u[k];
+    if (key === 'wind') v.every = Math.round(u.every * (1 - C.amt));
+    else if (key === 'more') {
+      if (u.kind === 'strike') v.more = (u.more || 0) + 1;
+      else if (u.kind === 'rain') v.n = u.n + Math.max(1, Math.round(u.n * C.rain));
+      else if (u.kind === 'hold') v.guard = (u.guard || HD.guardWide) + LANE;
+      else if (u.max) v.max = u.max + 1;
+      else v.wide = u.wide + LANE;
+    }
+    else if (key === 'frost') { v.frost = C.slow; v.frostT = C.hold; }
+    else if (key === 'stagger') v.stag = C.stun;
+    else if (key === 'shove') v.push = C.push;
+    else if (key === 'quick') { v.quick = C.amt; v.quickT = C.dur; }
+    else if (key === 'salve') { if (u.heal) v.heal = u.heal * (1 + C.amt); if (u.mend) v.mend = u.mend * (1 + C.amt); }
+    else if (key === 'brace') { if (u.kind === 'shield') v.amt = u.amt * (1 + C.amt); else v.dur = u.dur * (1 + C.amt); }
+    return v;
+  };
+  function pct(n) { return Math.round(n * 100) + '%'; }
+  function secs(n) { return (Math.round(n * 10) / 10) + 's'; }
+  /* The line on a change card: what the change does to this skill, with the numbers before and after where there are any. */
+  H.changeText = function (key, u, who) {
+    var C = HD.changes[key], v = H.changed(u, key);
+    if (key === 'wind') return 'The wait drops: ' + u.every + 's → ' + v.every + 's.';
+    if (key === 'more') {
+      if (u.kind === 'strike') return 'It also lands on the next ' + (u.aim === 'wounded' ? 'most wounded' : u.aim === 'front' ? 'nearest' : u.aim === 'fast' ? 'fastest' : 'strongest') + ' enemy in reach.';
+      if (u.kind === 'rain') return 'More arrows: ' + u.n + ' → ' + v.n + '.';
+      if (u.kind === 'hold') return 'The wall it covers grows by one lane on each side.';
+      if (u.max) return 'It lands on one more enemy: ' + u.max + ' → ' + v.max + '.';
+      return 'It reaches one lane further on each side.';
+    }
+    if (key === 'frost') return 'Everything it hits is slowed by ' + pct(C.slow) + ' for ' + C.hold + ' seconds (elites and bosses by ' + pct(C.slow / 2) + ').';
+    if (key === 'stagger') return 'Everything it hits is stunned for ' + (u.stun ? 'at least ' : '') + C.stun + ' second (elites and bosses for half as long).';
+    if (key === 'shove') return 'It knocks back what it hits (elites and bosses half as far).';
+    if (key === 'quick') return 'After it, ' + (who || 'the hero') + ' strikes ' + pct(C.amt) + ' faster for ' + C.dur + ' seconds.';
+    if (key === 'salve') return u.heal ? 'It mends more: ' + pct(u.heal) + ' → ' + pct(v.heal) + ' of the gate.' : 'Its mend on a kill grows: ' + pct(u.mend) + ' → ' + pct(v.mend) + ' of the gate.';
+    if (key === 'brace') return u.kind === 'shield' ? 'The ward is ' + pct(C.amt) + ' bigger: ' + pct(u.amt) + ' → ' + pct(v.amt) + ' of the gate.' : 'It lasts ' + pct(C.amt) + ' longer: ' + secs(u.dur) + ' → ' + secs(v.dur) + '.';
+    return '';
+  };
+  /* A few words for the banner once the change is made, after the skill's name: "Axe Volley now slows". */
+  H.changeNow = function (key, u) {
+    if (key === 'wind') return 'comes back sooner';
+    if (key === 'more') return u.kind === 'rain' ? 'looses more arrows' : u.kind === 'hold' ? 'covers more of the wall' : u.kind === 'strike' || u.max ? 'lands on one more' : 'reaches wider';
+    if (key === 'frost') return 'now slows';
+    if (key === 'stagger') return 'now stuns';
+    if (key === 'shove') return 'now knocks back';
+    if (key === 'quick') return 'now quickens the hero';
+    if (key === 'salve') return 'now mends more';
+    if (key === 'brace') return u.kind === 'shield' ? 'now wards more' : 'now lasts longer';
+    return '';
+  };
+  /* What an offered card says. x: the hero in the fight. o: { type: 'learn', k } teaches the skill in row k of their three;
+     { type: 'change', j, key } works one of the eight changes into the skill on their button j. */
+  H.cardOf = function (x, o) {
+    var u, C;
+    if (o.type === 'learn') {
+      u = H.kitOf(x.id)[o.k];
+      return { type: 'learn', title: x.name + ' learns ' + u.name, name: u.name, skill: u.name, icon: u.icon, text: u.text, wait: u.every,
+        tower: x.back && u.tower && u.tower.indexOf('The same') !== 0 ? u.tower : '', now: 'A second skill' };
+    }
+    u = x.btn[o.j].u; C = HD.changes[o.key];
+    return { type: 'change', title: x.name + ' · ' + u.name + ' → ' + C.name, name: u.name + ' → ' + C.name, skill: u.name, change: C.name, icon: C.icon,
+      text: H.changeText(o.key, u, x.name), now: u.name + ' ' + H.changeNow(o.key, u) };
+  };
   /* A hero's weapon level in this mode: 1 plus their rank (the copies merged into them). */
   H.weaponLevel = function (rank) { return Math.min(HD.maxHeroLvl, 1 + (rank || 0)); };
   /* One hero for a fight, from their numbers in the main game. place is their place: 0 to 4 on the wall, 5 to 7 a tower. */
@@ -74,12 +146,12 @@
   /* o: { stage, heroes: [heroSpec], defs: { key: level }, gate: level, towers: level, hall: level, horn: level, seed, auto, pick, quiet }
      auto: null (the player does everything), 'near' (the Auto button: fires ultimates and moves heroes to what is already close),
      'smart' (also reads the warnings and moves early; the balance checks' stand-in for a careful player), 'still' (ultimates, never moves).
-     pick: 'ask' stops the fight when a skill is offered and waits for choose(); otherwise the rules pick one at once. */
+     pick: 'ask' stops the fight when cards are offered and waits for choose(); otherwise the rules pick one at once. */
   H.create = function (o) {
     var st = o.stage, rnd = W.rng(o.seed || 1), n = o.heroes.length, aura = 0, lv = 0, tw = o.towers == null ? 1 : o.towers;
     var h = { stage: st, t: 0, over: null, events: [], quiet: !!o.quiet, auto: o.auto || null, focus: 0, uid: 0, rnd: rnd,
       foes: [], shots: [], zones: [], kills: 0, total: st.total, dmg: {}, defs: {}, defList: [], vuln: 0, tick: 0, moves: 0, autoAt: 0, arrAt: 0,
-      towers: tw, hall: o.hall || 0, pick: o.pick === 'ask' ? 'ask' : 'auto', offer: null, offers: 0, picks: [], slain: {}, fallen: 0,
+      towers: tw, hall: o.hall || 0, pick: o.pick === 'ask' ? 'ask' : 'auto', offer: null, offers: 0, picks: [], slain: {}, fallen: 0, casts: 0,
       team: { haste: [], might: [], gate: [], slow: [], charge: [], bigMight: [] }, mends: [], uses: H.usesAt(o.rune) };
     o.heroes.forEach(function (s) { aura = Math.max(aura, s.aura || 0); lv += s.lvl; });
     /* the places the player chose; if any is missing, taken twice or not allowed, the heroes are spread along the wall */
@@ -93,9 +165,9 @@
       var ult = (HD.kit[s.id] && HD.kit[s.id][s.pick]) || HD.ults[s.id] || HD.roles[s.role].special;
       return { i: i, id: s.id, name: s.name, role: s.role, weapon: s.weapon, wp: HD.weapons[s.weapon], atk: s.atk * (1 + aura), def: s.def, crit: s.crit / 100,
         lvl: s.wlvl || 1, place: places[i], s: home, home: home, back: back, moving: false, rest: 0, movedAt: -9, cd: 0.5 + 0.3 * i, target: 0, busy: 0, atkT: -9, atkDur: 0.7,
-        ult: ult, spec: ult, btn: [{ u: ult, charge: start, on: 0, left: h.uses, used: 0 }], melee: melee, fights: !(back && melee), mended: 0, used: 0, slows: 0, warded: 0, held: 0, style: style, help: s.help != null ? s.help : (s.role === 'support' ? 'mend' : ''),
+        ult: ult, spec: ult, btn: [{ u: ult, base: ult, mods: [], charge: start, on: 0, left: h.uses, used: 0 }], melee: melee, fights: !(back && melee), mended: 0, used: 0, slows: 0, warded: 0, held: 0, style: style, help: s.help != null ? s.help : (s.role === 'support' ? 'mend' : ''),
         wide: style === 'cleave' ? HD.styles.cleave.wide : HD.weapons[s.weapon].wide, lean: style === 'cleave' ? HD.styles.cleave.lean : HD.lean,
-        sk: {}, got: [], hits: 0, haste: 0, might: 0 };
+        got: [], quick: [], haste: 0, might: 0 };
     });
     var hp = 0;
     o.heroes.forEach(function (s) { hp += s.hp * (s.role === 'defense' ? HD.gateShare.defense : HD.gateShare.other); });
@@ -130,6 +202,12 @@
     /* the most any ward on the gate still has to soak, as a share of the gate */
     h.wardLeft = function () { var m = 0, i, w; for (i = 0; i < h.gate.wards.length; i++) { w = h.gate.wards[i]; if (w[1] > h.t && w[0] > m) m = w[0]; } return m / h.gate.max; };
     h.choose = function (k) { return choose(h, k); };
+    /* give a card without an offer, for the checks: refused when it does not suit the hero */
+    h.grant = function (o) {
+      var x = h.heroes[o.i], b = x && x.btn[o.j];
+      if (!x || (o.type === 'learn' ? learnable(x).indexOf(o.k) < 0 : !(o.type === 'change' && b && H.changeFits(o.key, b.u, x, b.mods)))) return false;
+      take(h, o); return true;
+    };
     h.setFocus = function (uid) { h.focus = uid || 0; };
     h.result = function () { return result(h); };
     h.gateArmor = function (at) { return gateArmor(h, at); };
@@ -166,7 +244,7 @@
     ev(h, 'die', { uid: f.uid, src: src });
     if (f.big) fallen(h);
   }
-  /* An elite or a boss has fallen: every ultimate is pushed on, and if the fight is far from over a new skill is offered. */
+  /* An elite or a boss has fallen: every button is pushed on, and if the fight is far from over cards are offered. */
   function fallen(h) {
     var i, left = h.queue.length - h.qi;
     h.fallen++;
@@ -174,31 +252,64 @@
     for (i = 0; i < h.foes.length; i++) if (!h.foes[i].dead) left++;
     if (left >= HD.offer.tail) makeOffer(h);
   }
-  function skillsFor(x) { return HD.skillOrder.filter(function (k) { return !x.sk[k] && H.skillFits(k, x); }); }
-  function makeOffer(h) {
-    var n = Math.min(h.heroes.length, HD.offer.n + (h.hall ? HD.offer.hall : 0)), pool = h.heroes.map(function (x) { return x.i; }), opts = [], i, k, t, keys;
-    for (i = pool.length - 1; i > 0; i--) { k = Math.floor(h.rnd() * (i + 1)); t = pool[i]; pool[i] = pool[k]; pool[k] = t; }
-    for (i = 0; i < pool.length && opts.length < n; i++) {
-      keys = skillsFor(h.heroes[pool[i]]); if (!keys.length) continue;
-      opts.push({ i: pool[i], key: keys[Math.floor(h.rnd() * keys.length)] });
+  /* What an offer can give one hero. A hero who holds one skill can learn one of their other two, if it does something from
+     where they stand. Any skill a hero holds can take one of the eight changes that suit it. */
+  function learnable(x) {
+    var kit = H.kitOf(x.id), out = [], k;
+    if (x.btn.length > 1 || kit.length < 2) return out;
+    for (k = 0; k < kit.length; k++) if (kit[k] !== x.btn[0].base && H.skillAt(kit[k], x.weapon, x.place) !== 'none') out.push(k);
+    return out;
+  }
+  /* every change that suits a skill the hero can still use: a button with no uses left gets none, and a shorter wait is no
+     use to a last use that is already charged */
+  function changesFor(x) {
+    var out = [], j, i, b, key;
+    for (j = 0; j < x.btn.length; j++) {
+      b = x.btn[j]; if (b.left <= 0) continue;
+      for (i = 0; i < HD.changeOrder.length; i++) {
+        key = HD.changeOrder[i];
+        if (key === 'wind' && b.left === 1 && b.charge >= 1) continue;
+        if (H.changeFits(key, b.u, x, b.mods)) out.push({ j: j, key: key });
+      }
     }
+    return out;
+  }
+  function cardFor(h, x) {
+    var ls = learnable(x), cs = changesFor(x), c;
+    if (ls.length && (!cs.length || h.rnd() < HD.offer.learn)) return { i: x.i, type: 'learn', k: ls[Math.floor(h.rnd() * ls.length)] };
+    if (!cs.length) return null;
+    c = cs[Math.floor(h.rnd() * cs.length)];
+    return { i: x.i, type: 'change', j: c.j, key: c.key };
+  }
+  function makeOffer(h) {
+    var n = Math.min(h.heroes.length, HD.offer.n + (h.hall ? HD.offer.hall : 0)), pool = h.heroes.map(function (x) { return x.i; }), opts = [], i, k, t, c;
+    for (i = pool.length - 1; i > 0; i--) { k = Math.floor(h.rnd() * (i + 1)); t = pool[i]; pool[i] = pool[k]; pool[k] = t; }
+    for (i = 0; i < pool.length && opts.length < n; i++) { c = cardFor(h, h.heroes[pool[i]]); if (c) opts.push(c); }
     if (!opts.length) return;
     h.offers++;
     if (h.pick === 'ask') { h.offer = { n: h.offers, options: opts }; ev(h, 'offer', { n: h.offers }); }
     else take(h, opts[autoPick(h, opts)]);
   }
-  /* the side that plays itself: damage skills go to whoever is doing the damage */
+  /* the side that plays itself: a new skill first; of the changes, the ones to blows go to whoever is doing the damage */
   function autoPick(h, opts) {
-    var tot = 0, best = 0, bv = -1, i, v, sk;
+    var tot = 0, best = 0, bv = -1, i, v, C;
     for (i = 0; i < h.heroes.length; i++) tot += h.dmg['h' + i] || 0;
     for (i = 0; i < opts.length; i++) {
-      sk = HD.skills[opts[i].key];
-      v = sk.w * (sk.fight ? 0.6 + 0.4 * (tot > 0 ? (h.dmg['h' + opts[i].i] || 0) / tot * h.heroes.length : 1) : 1);
+      if (opts[i].type === 'learn') v = HD.offer.learnW;
+      else { C = HD.changes[opts[i].key]; v = C.w * (C.fight ? 0.6 + 0.4 * (tot > 0 ? (h.dmg['h' + opts[i].i] || 0) / tot * h.heroes.length : 1) : 1); }
       if (v > bv) { bv = v; best = i; }
     }
     return best;
   }
-  function take(h, o) { var x = h.heroes[o.i]; x.sk[o.key] = true; x.got.push(o.key); h.picks.push({ i: o.i, key: o.key, t: h.t }); ev(h, 'chosen', { i: o.i, key: o.key }); }
+  /* A learned skill is a second button: full at once, with its own wait and its own uses. A change is worked into a copy of the skill. */
+  function take(h, o) {
+    var x = h.heroes[o.i], c = H.cardOf(x, o), u, b;
+    if (o.type === 'learn') { u = H.kitOf(x.id)[o.k]; x.btn.push({ u: u, base: u, mods: [], charge: 1, on: 0, left: h.uses, used: 0 }); }
+    else { b = x.btn[o.j]; b.u = H.changed(b.u, o.key); b.mods.push(o.key); if (!o.j) x.ult = x.spec = b.u; }
+    x.got.push({ type: o.type, key: o.key || '', j: o.type === 'learn' ? x.btn.length - 1 : o.j, name: c.name, text: c.text, icon: c.icon });
+    h.picks.push({ i: o.i, type: o.type, key: o.key || '', name: c.name, t: h.t });
+    ev(h, 'chosen', { i: o.i, type: o.type, key: o.key || '', j: o.type === 'learn' ? x.btn.length - 1 : o.j, name: c.name, skill: c.skill, change: c.change || '', now: c.now, icon: c.icon });
+  }
   function choose(h, k) { var of = h.offer; if (!of || !of.options[k]) return false; h.offer = null; take(h, of.options[k]); return true; }
   /* raw damage against armour, a seer's ward and the frost rune's chill */
   /* Things that last for a time and never add up: wards on the gate, team boosts, and marks, weakenings and broken armour on
@@ -241,11 +352,14 @@
   function mendGate(h, x, share) { var g = h.gate, was = g.hp; g.hp = Math.min(g.max, g.hp + share * g.max); x.mended += g.hp - was; }
   function slowIt(x, f, amt, hold) { if (f.big) amt *= 0.5; if (amt >= f.slow) { if (f.slowT <= 0) x.slows++; f.slow = amt; f.slowT = Math.max(f.slowT, hold); } }
   /* what a button leaves on an enemy it has hit and not felled. blow is one blow of the hero's Attack. */
-  function leave(h, x, u, f, blow, src) {
-    var half = f.big ? 0.5 : 1, n;
+  function leave(h, x, u, f, blow, src, cast) {
+    var half = f.big ? 0.5 : 1, n, first = !(cast && f.touch === cast);      /* cast numbers the use: is this the first time it touches this enemy? */
+    if (cast) f.touch = cast;
     if (u.stun && (!u.chance || h.rnd() < u.chance)) f.stun = Math.max(f.stun, u.stun * half);
-    if (u.push) f.d = Math.min(1, f.d + u.push * half);
+    if (u.stag && first) f.stun = Math.max(f.stun, u.stag * half);            /* Stagger: a sure stun beside whatever the skill does by chance */
+    if (u.push && first) f.d = Math.min(1, f.d + u.push * half);      /* once for each use, however many sweeps or arrows hit */
     if (u.slow && !u.around) slowIt(x, f, u.slow, u.slowT);
+    if (u.frost) slowIt(x, f, u.frost, u.frostT);                      /* Frostbite; of two slows the stronger one holds */
     if (u.soft) fxPut(h, f, 'soft', u.soft, u.softT);
     if (u.mark) fxPut(h, f, 'mark', u.mark, u.markT);
     if (u.sunder) fxPut(h, f, 'sunder', u.sunder, u.sunderT);
@@ -262,7 +376,7 @@
   }
   function reachOf(x) { return Math.min(1, x.wp.reach * (x.weapon === 'spear' && x.lvl >= 5 ? 1.5 : 1)); }
   function everyOf(h, x) {
-    return x.wp.every * (1 - HD.lvlSpeed * (x.lvl - 1)) / ((onKind(x, 'fury') ? 2 : 1) * (1 + x.haste + teamOn(h, 'haste')) * (x.sk.quick ? 1 + HD.skills.quick.amt : 1));
+    return x.wp.every * (1 - HD.lvlSpeed * (x.lvl - 1)) / ((onKind(x, 'fury') ? 2 : 1) * (1 + x.haste + Math.max(teamOn(h, 'haste'), top(x.quick, h.t))));      /* of a song and Quick Hands the stronger one holds */
   }
   /* a blow of the hero's Attack, before the weapon's own share */
   function blowOf(h, x) { return x.atk * (1 + HD.lvlDmg * (x.lvl - 1)) * (1 + x.might + teamOn(h, 'might')); }
@@ -310,7 +424,7 @@
       for (j = 0; j < x.btn.length; j++) {
         b = x.btn[j];
         if (b.on > 0) b.on -= dt;
-        else if (b.left > 0 && b.charge < 1) b.charge = Math.min(1, b.charge + dt / b.u.every * (x.sk.wind ? 1 + HD.skills.wind.amt : 1) * (j ? 1 : 1 + teamOn(h, 'charge', x.i)));
+        else if (b.left > 0 && b.charge < 1) b.charge = Math.min(1, b.charge + dt / b.u.every * (j ? 1 : 1 + teamOn(h, 'charge', x.i)));
       }
       x.cd -= dt; if (x.busy > 0) x.busy -= dt;
       /* walking to another place: no blows on the way, and a breath on arriving */
@@ -367,7 +481,7 @@
     var every = everyOf(h, x), dur = Math.min(0.7, every * 0.9), wind = dur * 0.457, wp = x.wp, shots = 1, targets = [f], pierce = pierceOf(x);
     x.cd = every; x.busy = wind; x.atkT = h.t; x.atkDur = dur;
     if (x.weapon === 'bow') {
-      shots = (x.lvl >= 5 ? 3 : x.lvl >= 3 ? 2 : 1) + (x.sk.more ? 1 : 0);
+      shots = x.lvl >= 5 ? 3 : x.lvl >= 3 ? 2 : 1;
       if (shots > 1) { targets = pickTargets(h, x, shots); if (targets.indexOf(f) < 0) targets[0] = f; while (targets.length < shots) targets.push(f); }
     }
     var uids = [], fly = 0;
@@ -380,16 +494,9 @@
     }
     ev(h, 'atk', { i: x.i, uids: uids, wind: wind, fly: fly, kind: x.weapon });
   }
-  /* What a blow leaves behind: a Support hero's chill, and the skills picked up in this fight. main is the enemy aimed at. */
-  function touch(h, x, f, main) {
-    if (f.dead) return;
-    var S = HD.skills, sl = 0, hold = 0;
-    if (x.help === 'chill') { sl = HD.helps.chill.slow * (x.back ? HD.towerHelp : 1); hold = HD.helps.chill.hold; }
-    if (x.sk.frost && S.frost.slow > sl) { sl = S.frost.slow; hold = S.frost.hold; }
-    if (sl) { if (f.big) sl *= 0.5; if (sl >= f.slow) { if (f.slowT <= 0) x.slows++; f.slow = sl; f.slowT = Math.max(f.slowT, hold); } }
-    if (!main) return;
-    if (x.sk.stagger && ++x.hits % S.stagger.every === 0) { f.stun = Math.max(f.stun, S.stagger.stun * (f.big ? 0.5 : 1)); ev(h, 'proc', { key: 'stagger', uid: f.uid }); }
-    if (x.sk.shove && !f.big) f.d = Math.min(1, f.d + S.shove.push);
+  /* What a blow leaves behind: a Support hero's chill. */
+  function touch(h, x, f) {
+    if (!f.dead && x.help === 'chill') slowIt(x, f, HD.helps.chill.slow * (x.back ? HD.towerHelp : 1), HD.helps.chill.hold);
   }
   function landHero(h, sh) {
     var x = h.heroes[sh.hero], wp = x.wp, src = 'h' + x.i, f = byUid(h, sh.uid), p = sh.pierce, i, n, list, hit;
@@ -397,7 +504,7 @@
     if (!f || f.dead) { if (x.melee) return; f = nearest(h, sh.d, sh.s, 0.09); if (!f) { ev(h, 'miss', { d: sh.d, s: sh.s, kind: x.weapon }); return; } }
     var d0 = f.d, s0 = f.s;
     if (x.weapon === 'spell') {
-      var r = wp.radius * (x.lvl >= 3 ? 1.33 : 1) * (x.lvl >= 5 ? 1.25 : 1) * (x.sk.more ? 1.25 : 1);
+      var r = wp.radius * (x.lvl >= 3 ? 1.33 : 1) * (x.lvl >= 5 ? 1.25 : 1);
       ev(h, 'burst', { d: d0, s: s0, r: r, kind: 'spell', i: x.i });
       list = h.foes.filter(function (g) { return !g.dead && dist(g.d, g.s, d0, s0) <= r; });
       for (i = 0; i < list.length; i++) { hurt(h, list[i], sh.raw, p, src, sh.crit, 'spell', sh.m); touch(h, x, list[i], list[i] === f); }
@@ -406,17 +513,17 @@
     hurt(h, f, sh.raw, p, src, sh.crit, x.weapon, sh.m); touch(h, x, f, true);
     if (x.weapon === 'blade') {
       if (x.style === 'duel') return;            /* a duellist's blow is for one enemy */
-      n = wp.cleave + (x.lvl >= 3 ? 1 : 0) + (x.sk.more ? 1 : 0); var reach = reachOf(x) + 0.02;
+      n = wp.cleave + (x.lvl >= 3 ? 1 : 0); var reach = reachOf(x) + 0.02;
       list = h.foes.filter(function (g) { return !g.dead && g !== f && g.d <= reach && Math.abs(g.s - s0) <= 0.5; })
         .sort(function (a, b) { return Math.abs(a.s - s0) - Math.abs(b.s - s0); }).slice(0, n);
       for (i = 0; i < list.length; i++) { hurt(h, list[i], sh.raw * (x.lvl >= 5 ? 1 : wp.cleaveDmg), p, src, false, 'blade', sh.m); touch(h, x, list[i], false); }
     } else if (x.weapon === 'spear') {
-      n = wp.line + (x.lvl >= 3 ? 1 : 0) + (x.sk.more ? 1 : 0);
+      n = wp.line + (x.lvl >= 3 ? 1 : 0);
       list = h.foes.filter(function (g) { return !g.dead && g !== f && g.d >= d0 - 0.005 && g.d <= d0 + 0.07 * (n + 1) && Math.abs(g.s - s0) <= 0.28; })
         .sort(function (a, b) { return a.d - b.d; }).slice(0, n);
       for (i = 0; i < list.length; i++) { hurt(h, list[i], sh.raw * wp.lineDmg, p, src, false, 'spear', sh.m); touch(h, x, list[i], false); }
     } else if (x.weapon === 'axes') {
-      n = (x.lvl >= 3 ? 1 : 0) + (x.lvl >= 5 ? 1 : 0) + (x.sk.more ? 1 : 0); hit = [f];
+      n = (x.lvl >= 3 ? 1 : 0) + (x.lvl >= 5 ? 1 : 0); hit = [f];
       for (i = 0; i < n; i++) {
         var g = nearest(h, d0, s0, 0.16, hit); if (!g) break;
         ev(h, 'glance', { from: [d0, s0], uid: g.uid });
@@ -515,7 +622,11 @@
   /* the enemies a strike or a sweep lands on, out of those in its zone, the way special() takes them */
   function aimed(h, u, list) {
     var j, f = null;
-    if (u.kind === 'strike') { for (j = 0; j < list.length; j++) if (list[j].uid === h.focus) f = list[j]; if (!f) f = list.slice().sort(PICK[u.aim] || PICK.strong)[0]; return f ? [f] : []; }
+    if (u.kind === 'strike') {      /* the enemy the player marked, if it is within reach, then the strongest (or the most wounded) */
+      list = list.slice().sort(PICK[u.aim] || PICK.strong);
+      for (j = 0; j < list.length; j++) if (list[j].uid === h.focus) { f = list[j]; list.splice(j, 1); list.unshift(f); break; }
+      return list.slice(0, 1 + (u.more || 0));
+    }
     if (u.kind === 'blast' && u.pick) return list.slice().sort(PICK[u.pick]).slice(0, u.max);
     return list;
   }
@@ -528,7 +639,7 @@
   /* would the side that plays itself set this button off now? First: would it do its job. Then: is the moment big enough. */
   function wantUlt(h, x, b, m) {
     var u = b.u, k = u.kind, g = h.gate, i, f, n = 0, near = false, list, ok;
-    for (i = 0; i < h.foes.length; i++) { f = h.foes[i]; if (!f.dead && f.stopped && (f.stand || f.rank <= 1) && Math.abs(f.s - x.s) <= HD.guardWide) { n++; if (f.big) near = true; } }
+    for (i = 0; i < h.foes.length; i++) { f = h.foes[i]; if (!f.dead && f.stopped && (f.stand || f.rank <= 1) && Math.abs(f.s - x.s) <= (u.guard || HD.guardWide)) { n++; if (f.big) near = true; } }
     if (k === 'mend') ok = g.hp <= (1 - u.heal - 0.03) * g.max;
     else if (k === 'shield') ok = (m.wall >= 4 || m.bigWall) && !h.wardLeft();
     else if (k === 'hold') ok = n >= 4 || near || (g.hp < 0.5 * g.max && n >= 2);
@@ -606,10 +717,11 @@
   function special(h, i, k) {
     var x = h.heroes[i], b = x && x.btn[k || 0];
     if (!b || h.over || h.offer) return false;
-    var u = b.u, kd = u.kind, g = h.gate, src = 'h' + x.i, blow = blowOf(h, x), raw = blow * (u.dmg || 0), list = H.strikes(u) ? zone(h, x, u) : null, uids = null, f, j, t, y, big, d0, s0, main;
+    var u = b.u, kd = u.kind, g = h.gate, src = 'h' + x.i, blow = blowOf(h, x), raw = blow * (u.dmg || 0), list = H.strikes(u) ? zone(h, x, u) : null, uids = null, f, j, t, y, big, d0, s0, main, cast, paid = false;
     var part = !!list && !x.fights;      /* a blade or a spear on a tower keeps only the mend or the weakening */
     if (refusal(h, x, b, list)) return false;
-    b.charge = 0; b.left--; b.used++; x.used++;
+    b.charge = 0; b.left--; b.used++; x.used++; cast = ++h.casts;
+    if (u.quick) put(x.quick, h.t, u.quick, h.t + u.quickT);
     if (kd === 'fury') { b.on = u.dur; x.cd = Math.min(x.cd, 0.1); }
     else if (kd === 'hold') b.on = u.dur;
     else if (kd === 'mend') {
@@ -621,24 +733,24 @@
     else if (kd === 'fill') { for (j = 0; j < h.heroes.length; j++) { y = h.heroes[j].btn[0]; if (j !== x.i && y.left > 0) y.charge = Math.min(1, y.charge + u.amt); } }
     else if (kd === 'strike') {
       if (list.length) {
-        /* the enemy the player marked, if it is within reach; otherwise the strongest (or the most wounded) */
-        f = null; for (j = 0; j < list.length; j++) if (list[j].uid === h.focus) f = list[j];
-        if (!f) { list.sort(PICK[u.aim] || PICK.strong); f = list[0]; }
-        uids = [f.uid];
-        if (part) { if (u.soft) fxPut(h, f, 'soft', u.soft, u.softT); }
-        else {
-          big = f.big; d0 = f.d; s0 = f.s;
+        list = aimed(h, u, list);
+        uids = list.map(function (f) { return f.uid; });
+        d0 = list[0].d; s0 = list[0].s;
+        for (t = 0; t < list.length; t++) {
+          f = list[t];
+          if (part) { if (u.soft) fxPut(h, f, 'soft', u.soft, u.softT); continue; }
+          big = f.big;
           hurt(h, f, blow * (u.low && f.hp < 0.5 * f.max ? u.low : u.dmg) + (u.def ? x.def * u.def * (1 + HD.lvlDmg * (x.lvl - 1)) : 0), u.pierce || 0, src, true, 'ult');
-          if (f.dead) { if (u.mend) mendGate(h, x, u.mend); if (u.refund && big) b.charge = Math.min(1, b.charge + u.refund); }
-          else leave(h, x, u, f, blow, src);
-          if (u.around) for (j = 0; j < h.foes.length; j++) { y = h.foes[j]; if (!y.dead && dist(y.d, y.s, d0, s0) <= u.around) slowIt(x, y, u.slow, u.slowT); }
+          if (f.dead) { if (u.mend) mendGate(h, x, u.mend); if (u.refund && big && !paid) { paid = true; b.charge = Math.min(1, b.charge + u.refund); }      /* once for each use */ }
+          else leave(h, x, u, f, blow, src, cast);
         }
+        if (!part && u.around) for (j = 0; j < h.foes.length; j++) { y = h.foes[j]; if (!y.dead && dist(y.d, y.s, d0, s0) <= u.around) slowIt(x, y, u.slow, u.slowT); }
       }
       if (u.heal) mendGate(h, x, u.heal);
     } else if (kd === 'rain') {
       list.sort(function (a, b) { return (b.stand ? 1 : 0) - (a.stand ? 1 : 0) || a.d - b.d; });
       uids = [];
-      for (j = 0; j < u.n; j++) { f = list[j % list.length]; uids.push(f.uid); h.shots.push({ due: h.t + 0.5 + 0.03 * j, def: 'rain', src: src, uid: f.uid, raw: raw, m: teamOn(h, 'might'), pierce: u.pierce || 0, d: f.d, s: f.s, est: 0 }); }
+      for (j = 0; j < u.n; j++) { f = list[j % list.length]; uids.push(f.uid); h.shots.push({ due: h.t + 0.5 + 0.03 * j, def: 'rain', src: src, uid: f.uid, raw: raw, m: teamOn(h, 'might'), pierce: u.pierce || 0, d: f.d, s: f.s, est: 0, u: u, i: x.i, blow: blow, cast: cast }); }
     } else if (kd === 'blast') {
       if (u.pick) { list.sort(PICK[u.pick]); list = list.slice(0, u.max); }
       uids = list.map(function (f) { return f.uid; });
@@ -649,7 +761,7 @@
         for (t = 0; t < (u.times || 1); t++) for (j = 0; j < list.length; j++) {
           f = list[j]; if (f.dead) continue;
           hurt(h, f, f === main ? blow * u.main : raw, u.pierce || 0, src, false, 'ult');
-          if (!f.dead) leave(h, x, u, f, blow, src);
+          if (!f.dead) leave(h, x, u, f, blow, src, cast);
         }
       }
     }
@@ -661,11 +773,10 @@
   /* ---------- the horde ---------- */
   function hitGate(h, f) {
     var g = h.gate, raw = f.dmg * (1 - fxOf(f, 'soft', h.t)), dmg = Math.max(raw * 0.3, raw - gateArmor(h, f.s)), cut = 0, soak = 0, i, j, x, c, tm, w, who = null, best = null;
-    /* a Defense hero's Shield Wall and Brace the Gate cover only the stretch they stand at; of two the stronger one holds */
+    /* a hold such as Shield Wall covers only the stretch its hero stands at (wider with One More); of two the stronger one holds */
     for (i = 0; i < h.heroes.length; i++) {
-      x = h.heroes[i]; if (Math.abs(f.s - x.s) > HD.guardWide) continue;
-      c = x.sk.brace ? HD.skills.brace.amt : 0;
-      for (j = 0; j < x.btn.length; j++) if (x.btn[j].on > 0 && x.btn[j].u.kind === 'hold' && x.btn[j].u.cut > c) c = x.btn[j].u.cut;
+      x = h.heroes[i]; c = 0;
+      for (j = 0; j < x.btn.length; j++) if (x.btn[j].on > 0 && x.btn[j].u.kind === 'hold' && x.btn[j].u.cut > c && Math.abs(f.s - x.s) <= (x.btn[j].u.guard || HD.guardWide)) c = x.btn[j].u.cut;
       if (c > cut) { cut = c; who = x; }
     }
     tm = teamOn(h, 'gate');
@@ -812,7 +923,8 @@
         f = byUid(h, sh.uid);
         if (f) f.incoming = Math.max(0, f.incoming - sh.est);
         if (!f || f.dead) f = nearest(h, sh.d, sh.s, 0.08);
-        if (f) hurt(h, f, sh.raw, sh.pierce, sh.src || sh.def, false, sh.def, sh.m); else ev(h, 'miss', { d: sh.d, s: sh.s, kind: sh.def });
+        if (f) { hurt(h, f, sh.raw, sh.pierce, sh.src || sh.def, false, sh.def, sh.m); if (sh.u && !f.dead) leave(h, h.heroes[sh.i], sh.u, f, sh.blow, sh.src, sh.cast); }      /* a skill's arrows leave what the skill leaves */
+        else ev(h, 'miss', { d: sh.d, s: sh.s, kind: sh.def });
       } else landHero(h, sh);
     }
     for (i = h.foes.length - 1; i >= 0; i--) if (h.foes[i].dead) h.foes.splice(i, 1);
@@ -820,12 +932,12 @@
     var g = h.gate, mend = 0;
     for (i = 0; i < h.heroes.length; i++) {
       x = h.heroes[i];
-      if (x.help === 'mend') mend += x.atk * HD.mend * (1 + 0.25 * (x.lvl - 1)) * (x.back ? HD.towerHelp : 1) * (x.sk.salve ? 1 + HD.skills.salve.amt : 1);
+      if (x.help === 'mend') mend += x.atk * HD.mend * (1 + 0.25 * (x.lvl - 1)) * (x.back ? HD.towerHelp : 1);
     }
     var was;
     if (mend && g.hp < g.max) {
       was = g.hp; g.hp = Math.min(g.max, g.hp + mend * dt);
-      for (i = 0; i < h.heroes.length; i++) { x = h.heroes[i]; if (x.help === 'mend') x.mended += (g.hp - was) * x.atk * HD.mend * (1 + 0.25 * (x.lvl - 1)) * (x.back ? HD.towerHelp : 1) * (x.sk.salve ? 1 + HD.skills.salve.amt : 1) / mend; }
+      for (i = 0; i < h.heroes.length; i++) { x = h.heroes[i]; if (x.help === 'mend') x.mended += (g.hp - was) * x.atk * HD.mend * (1 + 0.25 * (x.lvl - 1)) * (x.back ? HD.towerHelp : 1) / mend; }
     }
     /* a mend that is spread over a few seconds */
     for (i = h.mends.length - 1; i >= 0; i--) {
@@ -838,12 +950,12 @@
 
   function result(h) {
     var g = Math.max(0, h.gate.hp / h.gate.max), win = h.over === 'win', rows = [], t = Math.max(1, h.t);
-    h.heroes.forEach(function (x) { var v = h.dmg['h' + x.i] || 0; rows.push({ key: 'h' + x.i, hero: x.id, name: x.name, sub: x.wp.name + ' · level ' + x.lvl, total: v, dps: v / t, got: x.got.slice(), kills: h.slain['h' + x.i] || 0, used: x.used, ult: x.ult.name, btn: x.btn.map(function (b) { return { name: b.u.name, used: b.used, left: b.left }; }), mended: x.mended, warded: x.warded, held: x.held, slows: x.slows, help: x.help, fights: x.fights,
+    h.heroes.forEach(function (x) { var v = h.dmg['h' + x.i] || 0; rows.push({ key: 'h' + x.i, hero: x.id, name: x.name, sub: x.wp.name + ' · level ' + x.lvl, total: v, dps: v / t, got: x.got.slice(), kills: h.slain['h' + x.i] || 0, used: x.used, ult: x.ult.name, btn: x.btn.map(function (b, j) { return { name: b.u.name, used: b.used, left: b.left, learned: j > 0, mods: b.mods.slice() }; }), mended: x.mended, warded: x.warded, held: x.held, slows: x.slows, help: x.help, fights: x.fights,
       beside: h.heroes.filter(function (y) { return y !== x && Math.abs(y.home - x.home) <= HD.beside; }).length }); });
     h.defList.forEach(function (x) { if (x.key === 'frost') return; var v = h.dmg[x.key] || 0; rows.push({ key: x.key, def: x.key, name: x.def.name, sub: 'Defence · level ' + x.lvl, total: v, dps: v / t, kills: h.slain[x.key] || 0 }); });
     rows.sort(function (a, b) { return b.total - a.total; });
     return { win: win, stars: win ? (g >= HD.stars[0] ? 3 : g >= HD.stars[1] ? 2 : 1) : 0, gate: g, time: h.t, rows: rows, kills: h.kills, total: h.total, moves: h.moves, gateMax: h.gate.max,
-      fallen: h.fallen, picks: h.picks.map(function (p) { return { hero: h.heroes[p.i].id, key: p.key }; }) };
+      fallen: h.fallen, picks: h.picks.map(function (p) { return { hero: h.heroes[p.i].id, type: p.type, key: p.key, name: p.name }; }) };
   }
   /* Play a whole fight without a screen. Used by the balance checks. */
   H.run = function (o) {

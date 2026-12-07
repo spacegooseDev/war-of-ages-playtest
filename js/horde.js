@@ -149,7 +149,7 @@
       h('div', null, UI.icon('flag', 18), h('span', null, 'The wall has ', h('b', { text: 'five places' }), ', one in front of each lane of the road, and ', h('b', { text: 'three towers' }), ' behind it. A blade or a spear holds the lane it stands in; a cleaver also reaches into the lanes beside it. Thrown axes and spells cover three lanes, a bow more. From a tower a bow, a spell or thrown axes aim down every lane, but not right under the wall.')),
       h('div', null, UI.icon('swap', 18), h('span', null, h('b', { text: 'You place your heroes' }), ' before the fight and move them during it: tap a hero, then a place. A hero on the move does not strike, so move early. A horn and a red glow on the road show where the next wave will come down.')),
       h('div', null, UI.icon('frenzy', 18), h('span', null, 'Every champion has an ', h('b', { text: 'ultimate' }), ' of their own with a long wait. Tap their picture when it glows to set it off. Tap an enemy to turn every weapon on it.')),
-      h('div', null, UI.icon('execute', 18), h('span', null, 'A stage comes in ', h('b', { text: 'three assaults' }), '. An elite closes each of the first two and a boss the last. When one falls the fight stops and you ', h('b', { text: 'choose a new skill' }), ' for one of your champions, for the rest of that fight.')),
+      h('div', null, UI.icon('execute', 18), h('span', null, 'A stage comes in ', h('b', { text: 'three assaults' }), '. An elite closes each of the first two and a boss the last. When one falls the fight stops and you ', h('b', { text: 'pick a card' }), ': one of your champions learns a second skill, or a skill they hold is changed, for the rest of that fight.')),
       h('div', null, UI.icon('upgrade', 18), h('span', null, 'Every stage has its own level, and asks for about ', h('b', { text: 'two of three' }), ': levels, gear, champions. Levels and gear come from the Campaign.')),
       h('div', null, UI.icon('star', 18), h('span', null, 'Stars come from how much of the gate is left. They build the ', h('b', { text: 'stronghold' }), ': more heroes, a stronger gate, wall defences.'))));
     var list = h('div.stage-list');
@@ -329,7 +329,7 @@
 
     /* when each wave sets out, and down which lanes */
     var pl = h('div.panel.hd-plan', null, h('div.tiny.caps.gold', { text: 'How they come  ·  ' + st.acts + ' assaults' }),
-      h('div.tiny.dim', { style: 'margin-top:3px', text: 'The stage is this list three times over, bigger and tougher each time. An elite closes each of the first two assaults and a boss the last; when one falls you choose a new skill for a champion. The five boxes are the five lanes, left to right like the wall. In the fight a horn sounds ' + HD.warn + ' seconds before each wave and the road glows red where it will come down.' }));
+      h('div.tiny.dim', { style: 'margin-top:3px', text: 'The stage is this list three times over, bigger and tougher each time. An elite closes each of the first two assaults and a boss the last; when one falls you pick a card: a champion learns a second skill, or one of their skills is changed. The five boxes are the five lanes, left to right like the wall. In the fight a horn sounds ' + HD.warn + ' seconds before each wave and the road glows red where it will come down.' }));
     var A = HD.acts, wl = h('div.hd-waves');
     pl.appendChild(h('div.tiny.caps.gold.hd-act', { text: A.name[0] }));
     st.waves.forEach(function (w) {
@@ -396,7 +396,7 @@
        because the tag beside a picture comes and goes and this is measured only when the screen changes size */
     f.colR = 0; f.colB = 0;
     try {
-      var kr = f.canvas.getBoundingClientRect(), hk = f.heroesEl.querySelectorAll('.hd-hero, .hd-skillbtn'), hi;
+      var kr = f.canvas.getBoundingClientRect(), hk = f.heroesEl.querySelectorAll('.hd-hero, .hd-b2box, .hd-skillbtn'), hi;
       f.colB = f.heroesEl.getBoundingClientRect().bottom - kr.top;
       for (hi = 0; hi < hk.length; hi++) f.colR = Math.max(f.colR, hk[hi].getBoundingClientRect().right - kr.left);
     } catch (e) {}
@@ -408,7 +408,7 @@
       var col = 0;
       try {
         var cl = f.canvas.getBoundingClientRect().left, sl = f.heroesEl.querySelectorAll('.hd-heroslot'), sb = f.heroesEl.querySelector('.hd-skillbtn'), si, sg;
-        for (si = 0; si < sl.length; si++) { sg = parseFloat(getComputedStyle(sl[si]).columnGap) || 0; col = Math.max(col, sl[si].firstChild.getBoundingClientRect().right + sg - cl); }
+        for (si = 0; si < sl.length; si++) { sg = parseFloat(getComputedStyle(sl[si]).columnGap) || 0; col = Math.max(col, Math.max(sl[si].firstChild.getBoundingClientRect().right, sl[si].children[1] ? sl[si].children[1].getBoundingClientRect().right : 0) + sg - cl);      /* the picture, and the room kept beside it for a learned skill */ }
         if (sb) col = Math.max(col, sb.getBoundingClientRect().right - cl);
       } catch (e) { col = f.colR; }
       G = [Math.max(150, w * 0.2, (col + 6 + 0.42 * f.U + 0.566 * half + 0.098 * w) / 1.1), top + R * 0.6]; F = [w * 0.98, top + R * 0.2];
@@ -699,7 +699,7 @@
       case 'special':
         x = b.heroes[e.i]; p = heroPos(f, x);
         say(f, p[0], p[1] - U * 1.2, e.name, e.id === 'hold' ? '#9fd8ea' : e.id === 'mend' ? '#a6d38c' : '#ffb070', 15);
-        banner(f, e.name, x.name + '\'s ultimate');
+        banner(f, e.name, x.name + (e.k ? '\'s second skill' : '\'s ultimate'));
         if (!S.d.horde.ultTip && !f.ended && !f.paused) ultTip(f, e.i);
         sfx(f, e.id === 'mend' ? 'heal' : e.id === 'hold' ? 'block' : 'buff', { pitch: e.id === 'fury' ? 0.8 : 1 });
         x.upT = t;
@@ -740,10 +740,6 @@
         f.fx.push({ k: 'zap', pts: o, seed: (Math.random() * 1000) | 0, t0: t, t1: t + 0.28 });
         f.flashAt = f.real; sfx(f, 'stun', null, 0.2); shake(f, 3);
         break;
-      case 'proc':
-        foe = f.by[e.uid]; if (!foe) break;
-        p = P(f, foe.d, foe.s); say(f, p[0], p[1] - foeH(f, foe) - 8, HD.skills[e.key].name + '!', '#f4d684', 15);
-        break;
       case 'fx':      /* something a skill left on an enemy: say it once, not for every enemy a wide skill touched */
         foe = f.by[e.uid]; if (!foe || f.real - (f.lastFx[e.key] || -9) < 0.5) break;
         f.lastFx[e.key] = f.real; p = P(f, foe.d, foe.s);
@@ -751,10 +747,10 @@
         break;
       case 'offer': offerSkill(f); break;
       case 'chosen':
-        x = b.heroes[e.i]; p = heroPos(f, x);
-        say(f, p[0], p[1] - U * 1.2, HD.skills[e.key].name, '#f4d684', 15); x.upT = t;
-        banner(f, HD.skills[e.key].name, x.name + ' learned a new skill');
-        if (f.heroEls[e.i]) f.heroEls[e.i]._sk.appendChild(h('span.hd-skic', { title: HD.skills[e.key].name }, UI.icon(HD.skills[e.key].icon, 14)));
+        x = b.heroes[e.i]; p = heroPos(f, x); q = f.heroEls[e.i]; x.upT = t;
+        say(f, p[0], p[1] - U * 1.2, e.type === 'learn' ? e.skill : e.change, '#f4d684', 15);
+        if (e.type === 'learn') { banner(f, e.skill, x.name + ' learned a second skill'); if (q) { hudTwo(f, e.i, x, q); flyTo(f, q._b2, e.icon); } }
+        else { banner(f, e.change, e.now); if (q) q._sk.appendChild(h('span.hd-skic', { title: e.name }, UI.icon(e.icon, 14))); }
         f.skillNum.textContent = String(b.picks.length); f.skillNum.parentNode.classList.add('has');
         break;
       case 'end':
@@ -775,14 +771,49 @@
     UI.unlocked([{ kind: 'Ultimate ready', name: sp.name, icon: sp.icon, text: x.name + '\'s big move: ' + sp.text + ' Tap ' + x.name + '\'s glowing picture at the left to set it off. Every hero has one. It fills up again after each use and can be set off ' + f.b.uses + ' times in a stage: the dots on the picture count what is left.'
       + (f.auto ? ' Auto is on, so the heroes set theirs off by themselves.' : '') }], function () { f.paused = false; });
   }
-  /* set off a hero's ultimate; when it cannot be, say why beside the picture */
-  function useSpecial(f, i) {
-    if (f.ended || f.loading || f.paused || f.b.special(i)) return;
-    var el = f.heroEls[i], w = el && WHY[f.b.why(i, 0)];
+  /* set off one of a hero's skills (k: 0 the ultimate, 1 a skill learned in this fight); when it cannot be, say why beside the picture */
+  function useSpecial(f, i, k) {
+    var x = f.b.heroes[i]; k = k || 0;
+    if (f.ended || f.loading || f.paused || !x || !x.btn[k] || f.b.special(i, k)) return;
+    var el = f.heroEls[i], w = el && WHY[f.b.why(i, k)];
     UI.sfx('ui_error'); if (!w) return;
     el._why.textContent = w; el._why.classList.add('show'); clearTimeout(el._whyT);
     el._whyT = setTimeout(function () { el._why.classList.remove('show'); }, 1700);
   }
+  var KEY2 = 'QWERT';      /* the keys for learned skills, under 1 to 5 on a keyboard */
+  /* The round button of a skill learned in this fight. It is made when the skill is learned and stands beside its hero's
+     picture: under the picture the column grew down over the left end of the wall on a phone. */
+  function makeTwo(f, i, x, el) {
+    var u = x.btn[1].u, uses = h('span.uses'), nw = h('span.nw', { text: 'NEW' }), q, b2;
+    for (q = 0; q < f.b.uses; q++) uses.appendChild(h('i'));
+    b2 = h('button.hd-b2', { type: 'button', title: x.name + ', second skill: ' + u.name + '. ' + u.text, onclick: function () { useSpecial(f, i, 1); } },
+      h('span.ic', null, UI.icon(u.icon, 22)), uses, h('span.key', { text: KEY2.charAt(i) }), nw);
+    b2._uses = uses; b2._left = -1; b2._c = -1; b2._st = '-';
+    el._b2 = b2; el._b2box.appendChild(b2); el._tag2.textContent = u.name;
+    setTimeout(function () { if (nw.parentNode) nw.parentNode.removeChild(nw); }, 6000);
+    return b2;
+  }
+  function hudTwo(f, i, x, el) {
+    var q = x.btn[1], b2 = el._b2 || makeTwo(f, i, x, el), j, c, st;
+    c = q.on > 0 ? Math.round(100 * q.on / (q.u.dur || q.u.over || 1)) : q.left > 0 ? Math.round(q.charge * 50) * 2 : 0;
+    st = q.on > 0 ? 'on' : q.left <= 0 ? 'spent' : q.charge >= 1 ? 'ready' : '';
+    if (q.left !== b2._left) { b2._left = q.left; for (j = 0; j < b2._uses.childNodes.length; j++) b2._uses.childNodes[j].className = j < q.left ? 'on' : ''; }
+    if (c !== b2._c) { b2._c = c; b2.style.setProperty('--p', String(c)); }
+    if (st !== b2._st) { b2._st = st; b2.className = 'hd-b2' + (st ? ' ' + st : ''); el._b2box.className = 'hd-b2box' + (st === 'ready' ? ' ready' : ''); }
+  }
+  /* a learned skill's button flies from the card that was picked to its place beside the hero's picture */
+  function flyTo(f, target, icon) {
+    var from = f.flyFrom, r, d; f.flyFrom = null;
+    if (!from || !target) return;
+    r = target.getBoundingClientRect(); if (!r.width) return;
+    d = h('div.hd-fly', null, UI.icon(icon, 22));
+    d.style.left = (from[0] - 22) + 'px'; d.style.top = (from[1] - 22) + 'px';
+    document.body.appendChild(d); target.style.visibility = 'hidden';
+    setTimeout(function () { d.style.transform = 'translate(' + Math.round(r.left + r.width / 2 - from[0]) + 'px,' + Math.round(r.top + r.height / 2 - from[1]) + 'px)'; }, 30);
+    setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); target.style.visibility = ''; }, 560);
+  }
+  /* how far along the wall a hero's hold reaches while it is up: further once One More has been worked into it */
+  function guardOn(x) { var g = 0, j; for (j = 0; j < x.btn.length; j++) if (x.btn[j].on > 0 && x.btn[j].u.kind === 'hold') g = Math.max(g, x.btn[j].u.guard || HD.guardWide); return g || HD.guardWide; }
   function setAuto(f, on) {
     if (on && !S.hordeAutoOpen()) { UI.sfx('ui_error'); UI.toast('Auto opens in Horde Defense once you have won a stage here by hand.', true); return; }
     f.auto = on; S.d.horde.auto = on; S.save(); UI.sfx('ui_tap');
@@ -800,18 +831,27 @@
     var best = 0, bd = 9; HD.towers.forEach(function (s, k) { var v = Math.abs(at.s - s); if (v < bd) { bd = v; best = k; } });
     return NW + best;
   }
-  /* An elite or a boss has fallen: the fight waits while the player gives one champion a new skill. */
+  /* An elite or a boss has fallen: the fight waits while the player picks one card. A card teaches a hero one of their other
+     two skills as a second button, or works one of the eight changes into a skill a hero holds. */
   function offerSkill(f) {
     var b = f.b, of = b.offer, m; if (!of || f.offerOpen || f.ended) return;
     f.offerOpen = true; UI.sfx('ui_open');
-    var body = h('div.hd-offer', null, h('p.small.dim', { text: 'The fight waits. Pick one champion to learn a new skill. It lasts for the rest of this fight.' }));
+    var body = h('div.hd-offer', null, h('p.small.dim', { text: 'The fight waits. Pick one card. It lasts for the rest of this fight.' }));
     of.options.forEach(function (o, k) {
-      var x = b.heroes[o.i], sk = HD.skills[o.key];
-      body.appendChild(h('button.hd-offer-opt', { type: 'button', onclick: function () { if (!b.choose(k)) return; UI.sfx('upgrade'); m.close(); } },
+      var x = b.heroes[o.i], c = H.cardOf(x, o), learn = c.type === 'learn', btn;
+      btn = h('button.hd-offer-opt.' + c.type, { type: 'button', onclick: function () {
+          var r = btn.getBoundingClientRect(); f.flyFrom = [r.left + 36, r.top + r.height / 2];
+          if (!b.choose(k)) return; UI.sfx('upgrade'); m.close(); } },
         h('img.face', { src: UI.faceUrl(x.id), alt: '', draggable: 'false' }),
-        h('span.grow', null, h('b', { text: x.name }), h('span.sk', null, UI.icon(sk.icon, 18), sk.name), h('span.small', { text: H.skillText(o.key, x.weapon) }))));
+        h('span.grow', null,
+          h('i.kind', { text: learn ? 'New skill' : 'Skill change' }),
+          h('b', { text: learn ? x.name + ' learns' : x.name + ' · ' + c.skill }),
+          h('span.sk', null, UI.icon(c.icon, 18), learn ? c.skill : '→ ' + c.change),
+          h('span.small', { text: c.text + (c.tower ? ' ' + towerLine({ tower: c.tower }) : '') }),
+          learn ? h('span.tiny.dim', { text: 'A second button, ready at once. Wait ' + c.wait + 's, ' + plural(b.uses, 'use', 'uses') + ' in a stage.' }) : null));
+      body.appendChild(btn);
     });
-    m = UI.modal({ title: 'Choose a new skill', sticky: true, cls: 'hd-offer-modal', body: body, onclose: function () { f.offerOpen = false; } });
+    m = UI.modal({ title: 'Choose one', sticky: true, cls: 'hd-offer-modal', body: body, onclose: function () { f.offerOpen = false; } });
   }
   function onRoad(at) { return at.d > -0.34 && at.d < 1.08 && Math.abs(at.s) < 1.25; }
   function spot(f, ev) { var r = f.canvas.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; }
@@ -863,19 +903,22 @@
     else { f.sel = g.i; UI.sfx('ui_tap'); }
   }
   function onCancel(ev) { var f = cur; if (f && f.drag && f.drag.pid === ev.pointerId) f.drag = null; }
-  /* what every hero can do in this fight: their ultimate, and the skills learned since it began */
+  /* what every hero can do in this fight: their ultimate, a skill learned since it began, and the changes made to either */
   function skillBook(f) {
     if (f.ended || f.loading || f.paused) return;
     f.paused = true; UI.sfx('ui_open');
     var b = f.b, body = h('div.hd-help'), m;
     b.heroes.forEach(function (x) {
-      var sp = x.spec, q = x.btn[0], st = (q.on > 0 ? 'going now' : q.left <= 0 ? 'used up for this stage' : q.charge >= 1 ? 'ready: tap the picture' : Math.round(q.charge * 100) + '% charged') + (q.left > 0 ? ' · ' + plural(q.left, 'use', 'uses') + ' left' : '');
       body.appendChild(h('div.hd-book-hero', null, h('img.face', { src: UI.faceUrl(x.id), alt: '', draggable: 'false' }), h('div', null, h('b', { text: x.name }), h('span.dim', { text: ' · ' + x.wp.name + ' ' + x.lvl }))));
-      body.appendChild(h('div.hd-help-row', null, h('span.hd-help-ic', null, UI.icon(sp.icon, 22)), h('div', null, h('b', { text: 'Ultimate: ' + sp.name }), h('span.hd-book-st', { text: st }), h('p', { text: sp.text + (x.back && sp.tower ? ' ' + towerLine(sp) : '') }))));
-      x.got.forEach(function (k) { var sk = HD.skills[k]; body.appendChild(h('div.hd-help-row', null, h('span.hd-help-ic.sk', null, UI.icon(sk.icon, 22)), h('div', null, h('b', { text: 'New skill: ' + sk.name }), h('p', { text: H.skillText(k, x.weapon) })))); });
-      if (!x.got.length) body.appendChild(h('p.dim.small', { text: 'No new skill yet in this fight.' }));
+      x.btn.forEach(function (q, j) {
+        var u = q.base, st = (q.on > 0 ? 'going now' : q.left <= 0 ? 'used up for this stage' : q.charge >= 1 ? (j ? 'ready: tap its round button' : 'ready: tap the picture') : Math.round(q.charge * 100) + '% charged') + (q.left > 0 ? ' · ' + plural(q.left, 'use', 'uses') + ' left' : '');
+        var box = h('div', null, h('b', { text: (j ? 'Second skill: ' : 'Ultimate: ') + u.name }), h('span.hd-book-st', { text: st }), h('p', { text: u.text + (x.back && u.tower ? ' ' + towerLine(u) : '') }));
+        x.got.forEach(function (g) { if (g.type === 'change' && g.j === j) box.appendChild(h('p.hd-book-ch', null, h('b', { text: HD.changes[g.key].name + ': ' }), g.text)); });
+        body.appendChild(h('div.hd-help-row', null, h('span.hd-help-ic' + (j ? '.sk' : ''), null, UI.icon(u.icon, 22)), box));
+      });
+      if (!x.got.length) body.appendChild(h('p.dim.small', { text: 'Nothing new yet in this fight.' }));
     });
-    body.appendChild(h('p.dim.small', { style: 'margin-top:10px', text: 'A new skill is offered when an elite or a boss falls. It lasts for the rest of this fight. An ultimate fills up by itself: tap the hero\'s picture when it says READY. Each can be set off ' + b.uses + ' times in a stage. Dots beside an enemy: gold, it is marked and takes more damage; blue, it is weakened and hits the gate softer; grey, its armour is broken; red, it is bleeding.' }));
+    body.appendChild(h('p.dim.small', { style: 'margin-top:10px', text: 'When an elite or a boss falls you pick a card: a hero learns a second skill, or a skill they hold is changed. It lasts for the rest of this fight. A skill fills up by itself: tap the hero\'s picture, or the round button beside it for a second skill, when it says READY. Each skill can be set off ' + b.uses + ' times in a stage. Dots beside an enemy: gold, it is marked and takes more damage; blue, it is weakened and hits the gate softer; grey, its armour is broken; red, it is bleeding.' }));
     m = UI.modal({ title: 'Ultimates and skills', cls: 'hd-helpmodal', onclose: function () { f.paused = false; }, body: body, actions: [UI.btn('Back to the fight', 'gold', function () { m.close(); })] });
   }
   function pause(f) {
@@ -931,8 +974,14 @@
       for (q = 0; q < f.b.uses; q++) uses.appendChild(h('i'));      /* one dot for each time the ultimate can still be set off */
       var el = h('button.hd-hero', { type: 'button', title: x.name + ', ' + x.wp.name + ' ' + x.lvl + ': ' + sp.name + '. ' + sp.text, onclick: function () { useSpecial(f, i); } },
         h('img.face', { src: UI.faceUrl(x.id), alt: '', draggable: 'false' }), fill, lv, uses, h('span.sp', null, UI.icon(sp.icon, 16)), h('span.key', { text: String(i + 1) }));
-      el._fill = fill; el._c = -1; el._st = '-'; el._sel = false; el._uses = uses; el._left = -1;
-      el._slot = h('div.hd-heroslot', null, el, el._why = h('div.hd-why'), h('button.hd-ulttag', { type: 'button', onclick: function () { useSpecial(f, i); } }, h('i', { text: 'Ultimate ready: tap' }), sp.name), el._sk = h('div.hd-sk'));
+      el._fill = fill; el._c = -1; el._st = '-'; el._sel = false; el._uses = uses; el._left = -1; el._b2 = null;
+      /* beside the picture: room for the button of a skill learned in this fight, the reason a tap was refused, the tags that
+         say what is ready, and the changes made to this hero's skills */
+      el._slot = h('div.hd-heroslot', null, el, el._b2box = h('div.hd-b2box'), el._why = h('div.hd-why'),
+        h('div.hd-tags', null,
+          h('button.hd-ulttag.one', { type: 'button', onclick: function () { useSpecial(f, i); } }, h('i', { text: 'Ultimate ready: tap' }), sp.name),
+          h('button.hd-ulttag.two', { type: 'button', onclick: function () { useSpecial(f, i, 1); } }, h('i', { text: 'Skill ready: tap' }), el._tag2 = h('span'))),
+        el._sk = h('div.hd-sk'));
       return el;
     });
     f.defEls = f.b.defList.map(function (x) {
@@ -949,7 +998,9 @@
     f.onKey = function (ev) {
       if (cur !== f || f.ended || f.paused) return;      /* a pause screen is open: the keys are for its sliders and buttons */
       var k = ev.key, hs = f.b.heroes;
+      if (ev.metaKey || ev.ctrlKey || ev.altKey) return;      /* a browser shortcut, not a key for the fight */
       if (k >= '1' && k <= '5') useSpecial(f, +k - 1);
+      else if (k.length === 1 && KEY2.indexOf(k.toUpperCase()) >= 0) useSpecial(f, KEY2.indexOf(k.toUpperCase()), 1);
       else if (k === 'Tab') {   /* the next hero along the wall */
         ev.preventDefault();
         var ord = hs.map(function (x) { return x.i; }).sort(function (a, c) { return hs[a].place - hs[c].place; }), at = ord.indexOf(f.sel);
@@ -998,6 +1049,7 @@
       if (c !== el._c) { el._c = c; el._fill.style.height = c + '%'; }
       if (st === 'ready' && el._st !== 'ready' && !S.d.horde.ultTip && !f.ended && !f.loading && !f.paused) ultTip(f, i);
       if (st !== el._st || (f.sel === i) !== el._sel) { el._st = st; el._sel = f.sel === i; el.className = 'hd-hero' + (st ? ' ' + st : '') + (el._sel ? ' sel' : ''); }
+      if (x.btn[1]) hudTwo(f, i, x, el);
     }
     for (i = 0; i < b.defList.length; i++) {
       x = b.defList[i]; el = f.defEls[i];
@@ -1057,7 +1109,7 @@
     if (gh >= 0 && gh < 0.2) { a = P(f, 0, -1.16); c = P(f, 0, 1.16); ctx.strokeStyle = 'rgba(255,80,60,' + (0.3 * (1 - gh / 0.2)) + ')'; ctx.lineWidth = U * 0.3; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(c[0], c[1]); ctx.stroke(); }
     for (i = 0; i < b.heroes.length; i++) {
       x = b.heroes[i]; if (!lookOn(x, 'hold')) continue;
-      a = P(f, 0, Math.max(-1.16, x.s - HD.guardWide)); c = P(f, 0, Math.min(1.16, x.s + HD.guardWide));
+      a = P(f, 0, Math.max(-1.16, x.s - guardOn(x))); c = P(f, 0, Math.min(1.16, x.s + guardOn(x)));
       ctx.strokeStyle = 'rgba(120,205,255,' + (0.36 + 0.12 * Math.sin(f.real * 8)) + ')'; ctx.lineWidth = U * 0.34; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(c[0], c[1]); ctx.stroke();
     }
     /* where the next wave will come down */
@@ -1296,7 +1348,7 @@
     inner.appendChild(h('div.panel.tight.hd-sum', null, cell('Gate left', Math.round(res.gate * 100) + '%'), cell('Time', mmss(res.time)), cell('Enemies down', res.kills + ' / ' + res.total), cell('Moves', String(res.moves || 0))));
     var mendTot = 0, ultTot = 0, hitTot = 0;
     res.rows.forEach(function (r) { mendTot += r.mended || 0; ultTot += r.used || 0; }); f.struck.forEach(function (v) { hitTot += v; });
-    inner.appendChild(h('div.panel.tight.hd-sum', null, cell('Gate damage taken', W.fmt(Math.round(hitTot))), cell('Gate mended', W.fmt(Math.round(mendTot))), cell('Ultimates used', String(ultTot)), cell('Skills learned', String((res.picks || []).length))));
+    inner.appendChild(h('div.panel.tight.hd-sum', null, cell('Gate damage taken', W.fmt(Math.round(hitTot))), cell('Gate mended', W.fmt(Math.round(mendTot))), cell('Skills set off', String(ultTot)), cell('Cards picked', String((res.picks || []).length))));
     var struck = 0; f.struck.forEach(function (v) { struck += v; });
     if (struck > 0) {
       var sr = h('div.hd-struckrow');
@@ -1307,7 +1359,8 @@
     /* what one hero (or one defence) did besides damage */
     function chips(r) {
       if (!r.hero) return r.kills ? [chip('skull', plural(r.kills, 'kill', 'kills'))] : [];
-      var out = [chip('skull', plural(r.kills || 0, 'kill', 'kills')), chip('crown', r.ult + ' ×' + (r.used || 0))];
+      var out = [chip('skull', plural(r.kills || 0, 'kill', 'kills')), ];
+      (r.btn || []).forEach(function (q) { out.push(chip(q.learned ? 'scroll' : 'crown', q.name + ' ×' + q.used)); });
       if (r.mended >= 1) out.push(chip('heal', 'Mended ' + W.fmt(Math.round(r.mended)) + ', ' + Math.round(100 * r.mended / Math.max(1, res.gateMax)) + '% of the gate', 'good'));
       else if (r.help === 'mend') out.push(chip('heal', 'Mended nothing: the gate was never hurt', 'dim'));
       if (r.warded >= 1) out.push(chip('shield', 'Warded ' + W.fmt(Math.round(r.warded)) + ' damage off the gate', 'good'));
@@ -1326,7 +1379,7 @@
         h('div.grow', null,
           h('div.row.between', null, h('span.nm', { text: r.name }), h('span.small', null, h('b', { text: W.fmt(Math.round(r.total)) }), h('span.dim', { text: '  ' + Math.round(100 * r.total / Math.max(1, tot)) + '%' }))),
           UI.bar(r.total / top, r.hero ? '' : 'xp'),
-          h('div.tiny.dim', { text: r.sub + ' · ' + W.fmt(Math.round(r.dps)) + ' damage a second' + (r.got && r.got.length ? ' · learned ' + r.got.map(function (k) { return HD.skills[k].name; }).join(', ') : '') }), h('div.hd-chips', null, chips(r)))));
+          h('div.tiny.dim', { text: r.sub + ' · ' + W.fmt(Math.round(r.dps)) + ' damage a second' + (r.got && r.got.length ? ' · ' + r.got.map(function (g) { return (g.type === 'learn' ? 'learned ' : '') + g.name; }).join(', ') : '') }), h('div.hd-chips', null, chips(r)))));
     });
     if (f.defs.frost) tb.appendChild(h('div.tiny.dim', { style: 'margin-top:4px', text: 'The Frost Rune slows instead of wounding, so it has no row here.' }));
     inner.appendChild(tb);

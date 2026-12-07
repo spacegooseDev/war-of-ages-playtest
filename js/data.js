@@ -524,20 +524,25 @@
     /* What the side that plays itself keeps its buttons for: an elite or a boss on the road, this many enemies at the wall,
        or the gate under this share. It keeps its last use for the last assault unless the gate is in danger. Stand-ins. */
     autoSave: { crowd: 6, gate: 0.5, danger: 0.3, keep: 1 },
-    /* The skills offered when an elite or a boss falls. They last for that fight only. fight marks the ones that need a hero who
-       strikes; w is how much the side that plays itself likes each one. All of it is a stand-in. */
-    skills: {
-      quick: { name: 'Quick Hands', icon: 'frenzy', amt: 0.25, w: 3, fight: true, text: 'Strikes 25% faster.' },
-      more: { name: 'One More', icon: 'cleave', w: 2.5, fight: true, text: { blade: 'Cuts one more enemy with each swing.', spear: 'Runs through one more enemy.', axes: 'The axe glances on to one more enemy.', bow: 'Looses one more arrow at a time.', spell: 'The circle is a quarter wider.' } },
-      frost: { name: 'Frostbite', icon: 'freeze', slow: 0.3, hold: 2, w: 1.5, fight: true, text: 'Blows slow what they hit by 30% for 2 seconds.' },
-      stagger: { name: 'Stagger', icon: 'bash', every: 5, stun: 1, w: 1.5, fight: true, text: 'Every fifth blow stuns for a second.' },
-      shove: { name: 'Shove', icon: 'hammer', push: 0.02, w: 1.2, fight: true, text: 'Blows push an enemy a step back. Not elites or bosses.' },
-      wind: { name: 'Second Wind', icon: 'roar', amt: 0.4, w: 1.6, text: 'Their ultimate comes back 40% faster.' },
-      brace: { name: 'Brace the Gate', icon: 'guard', amt: 0.2, w: 2.2, text: 'The stretch of wall they stand at takes 20% less damage.' },
-      salve: { name: 'Strong Salve', icon: 'heal', amt: 0.6, w: 2.2, text: 'Mends the gate 60% faster.' }
+    /* What an offer can do to one skill when an elite or a boss falls: one of these eight changes. Each lasts for that fight only,
+       and a skill takes each change once. What a change does depends on the kind of skill (see H.changed in horde-engine.js).
+       fight marks the ones that need a hero who strikes from where they stand; w is how much the side that plays itself likes
+       each one. The numbers are stand-ins. */
+    changes: {
+      quick: { name: 'Quick Hands', icon: 'frenzy', amt: 0.5, dur: 8, w: 2, fight: true },      /* after the skill the hero strikes this much faster for dur seconds */
+      more: { name: 'One More', icon: 'cleave', rain: 0.25, w: 2.5, fight: true },               /* one more enemy, one lane wider on each side, or this share more arrows */
+      frost: { name: 'Frostbite', icon: 'freeze', slow: 0.4, hold: 4, w: 1.5, fight: true },
+      stagger: { name: 'Stagger', icon: 'bash', stun: 1, w: 1.5, fight: true },
+      shove: { name: 'Shove', icon: 'hammer', push: 0.08, w: 1.2, fight: true },
+      wind: { name: 'Second Wind', icon: 'roar', amt: 0.4, w: 1.6 },                               /* this share off the wait */
+      brace: { name: 'Brace the Gate', icon: 'guard', amt: 0.5, w: 2.2 },                          /* a ward this much bigger, or a hold this much longer */
+      salve: { name: 'Strong Salve', icon: 'heal', amt: 0.6, w: 2.2 }                              /* a mend this much bigger */
     },
-    skillOrder: ['quick', 'more', 'frost', 'stagger', 'shove', 'wind', 'brace', 'salve'],
-    offer: { n: 2, hall: 1, tail: 6 },              /* champions offered a skill when an elite or a boss falls; one more with the Trophy hall; no offer with fewer enemies than tail left */
+    changeOrder: ['quick', 'more', 'frost', 'stagger', 'shove', 'wind', 'brace', 'salve'],
+    /* heroes offered a card when an elite or a boss falls; one more with the Trophy hall; no offer with fewer enemies than tail left.
+       learn: the chance that the card for a hero who holds one skill teaches them one of their other two (otherwise it changes a skill);
+       learnW: how much the side that plays itself likes a new skill. */
+    offer: { n: 2, hall: 1, tail: 6, learn: 0.67, learnW: 5 },
     /* A stage is its wave list run three times over: three assaults, each bigger and tougher than the one before. An elite closes
        each of the first two and a boss closes the last. All of it is a stand-in. */
     acts: { n: 3, gap: 6, count: [0.85, 1, 1.15], grow: [1, 1.12, 1.25], name: ['First assault', 'Second assault', 'Last assault'] },
@@ -590,7 +595,7 @@
       crews: { name: 'Defence crews', icon: 'flag', cost: [5], text: ['A 3rd defence can be manned in each fight.'] },
       gate: { name: 'Gate timbers', icon: 'shield', cost: [2, 3, 4], text: ['The gate is 15% stronger.', 'The gate is 30% stronger.', 'The gate is 45% stronger.'] },
       towers: { name: 'Towers', icon: 'arrow', cost: [4], text: ['The two side towers open: three places behind the wall instead of one.'] },
-      hall: { name: 'Trophy hall', icon: 'rally', cost: [6], text: ['When an elite or a boss falls, three champions are offered a new skill instead of two.'] },
+      hall: { name: 'Trophy hall', icon: 'rally', cost: [6], text: ['When an elite or a boss falls, three champions are offered a card instead of two.'] },
       horn: { name: 'War horn', icon: 'roar', cost: [3, 5], text: ['Ultimates start every fight 70% charged instead of 40%.', 'Ultimates start every fight fully charged.'] },
       rune: { name: 'Rune stone', icon: 'rune', cost: [6, 9], text: ['Every ultimate can be used 3 times in a stage instead of 2.', 'Every ultimate can be used 4 times in a stage.'] }
     },
@@ -609,25 +614,25 @@
        in the list comes only in the last assault; a stage with neither gets a champion to close it.
        tough scales enemy health and (less) their damage. */
     stages: [
-      { name: 'The First Night', elites: ['walker', 'walker'], chapter: 1, lvl: 12, gear: 30, champ: 10, tough: 0.90,
+      { name: 'The First Night', elites: ['walker', 'walker'], chapter: 1, lvl: 12, gear: 30, champ: 10, tough: 0.89,
         waves: [[2, 'walker', 9, 5, 'C'], [11, 'walker', 12, 6, 'L'], [21, 'walker', 15, 7, 'R'], [33, 'walker', 18, 7, 'F'], [45, 'walker', 21, 8, 'C'], [57, 'walker', 24, 7, 'A']] },
-      { name: 'Runners on the Ice', elites: ['runner', 'walker'], chapter: 1, lvl: 15, gear: 33, champ: 10, tough: 1.05,
+      { name: 'Runners on the Ice', elites: ['runner', 'walker'], chapter: 1, lvl: 15, gear: 33, champ: 10, tough: 1.02,
         waves: [[2, 'walker', 12, 5, 'C'], [9, 'runner', 15, 4, 'R'], [18, 'walker', 15, 6, 'L'], [24, 'runner', 21, 5, 'L'], [34, 'walker', 18, 7, 'R'], [40, 'runner', 24, 6, 'F'], [52, 'walker', 18, 7, 'C'], [56, 'runner', 30, 7, 'A'], [66, 'walker', 18, 6, 'F']] },
-      { name: 'The Shield Line', elites: ['walker', 'shield'], chapter: 1, lvl: 18, gear: 36, champ: 11, tough: 0.64,
+      { name: 'The Shield Line', elites: ['walker', 'shield'], chapter: 1, lvl: 18, gear: 36, champ: 11, tough: 0.63,
         waves: [[2, 'walker', 12, 5, 'A'], [8, 'shield', 4, 3, 'C'], [18, 'walker', 18, 7, 'L'], [24, 'shield', 6, 4, 'R'], [36, 'walker', 18, 7, 'R'], [40, 'shield', 8, 5, 'L'], [54, 'shield', 10, 6, 'C'], [58, 'walker', 24, 9, 'F'], [70, 'shield', 6, 3, 'F']] },
-      { name: 'Arrows in the Whiteout', elites: ['archer', 'shield'], chapter: 1, lvl: 21, gear: 40, champ: 12, tough: 0.74,
+      { name: 'Arrows in the Whiteout', elites: ['archer', 'shield'], chapter: 1, lvl: 21, gear: 40, champ: 12, tough: 0.73,
         waves: [[2, 'walker', 15, 5, 'C'], [8, 'archer', 4, 3, 'L'], [18, 'walker', 18, 7, 'R'], [22, 'archer', 6, 4, 'R'], [32, 'runner', 18, 4, 'L'], [38, 'walker', 18, 7, 'C'], [44, 'archer', 8, 5, 'F'], [56, 'shield', 6, 4, 'C'], [60, 'walker', 24, 9, 'A'], [66, 'archer', 9, 6, 'C'], [76, 'runner', 24, 5, 'F']] },
       { name: 'The Helmsman\'s Host', elites: ['shield', 'archer'], chapter: 1, lvl: 24, gear: 44, champ: 13, tough: 0.86,
         waves: [[2, 'walker', 18, 6, 'A'], [10, 'runner', 18, 4, 'L'], [18, 'shield', 6, 4, 'R'], [26, 'walker', 21, 7, 'C'], [30, 'archer', 6, 4, 'L'], [42, 'walker', 24, 9, 'F'], [48, 'champion', 1, 0, 'C'], [52, 'runner', 24, 6, 'R'], [62, 'shield', 8, 5, 'L'], [70, 'walker', 24, 9, 'A'], [78, 'archer', 6, 4, 'R']] },
       { name: 'The Tide Comes In', elites: ['runner', 'shield'], chapter: 2, lvl: 27, gear: 48, champ: 14, tough: 1.05,
         waves: [[2, 'runner', 24, 5, 'C'], [10, 'walker', 18, 6, 'L'], [16, 'shield', 6, 3, 'R'], [24, 'runner', 36, 7, 'F'], [34, 'shield', 8, 4, 'C'], [40, 'walker', 24, 9, 'R'], [48, 'runner', 42, 8, 'L'], [60, 'shield', 10, 6, 'F'], [66, 'walker', 24, 9, 'C'], [74, 'runner', 48, 9, 'A']] },
-      { name: 'Seers on the Quay', elites: ['seer', 'shield'], chapter: 2, lvl: 30, gear: 55, champ: 15, tough: 0.90,
+      { name: 'Seers on the Quay', elites: ['seer', 'shield'], chapter: 2, lvl: 30, gear: 55, champ: 15, tough: 0.92,
         waves: [[2, 'walker', 18, 6, 'C'], [6, 'seer', 1, 0, 'C'], [16, 'shield', 8, 4, 'L'], [20, 'seer', 1, 0, 'L'], [28, 'walker', 24, 9, 'R'], [32, 'archer', 8, 5, 'R'], [42, 'seer', 2, 3, 'F'], [46, 'shield', 10, 6, 'C'], [58, 'walker', 30, 11, 'A'], [62, 'runner', 30, 6, 'L'], [70, 'seer', 2, 3, 'C'], [74, 'archer', 9, 6, 'L'], [84, 'shield', 8, 4, 'R']] },
-      { name: 'The Drowned March', elites: ['archer', 'seer'], chapter: 2, lvl: 33, gear: 62, champ: 16, tough: 1.09,
+      { name: 'The Drowned March', elites: ['archer', 'seer'], chapter: 2, lvl: 33, gear: 62, champ: 16, tough: 1.11,
         waves: [[2, 'walker', 24, 7, 'A'], [8, 'archer', 8, 4, 'R'], [16, 'runner', 36, 7, 'L'], [24, 'shield', 10, 5, 'C'], [30, 'seer', 2, 2, 'C'], [38, 'walker', 30, 11, 'F'], [44, 'champion', 1, 0, 'L'], [50, 'archer', 9, 6, 'L'], [58, 'runner', 42, 8, 'R'], [66, 'shield', 12, 6, 'F'], [72, 'seer', 2, 2, 'F'], [80, 'walker', 36, 11, 'A'], [88, 'champion', 1, 0, 'R']] },
-      { name: 'Ash on the Wind', elites: ['shield', 'seer'], chapter: 3, lvl: 36, gear: 70, champ: 18, tough: 0.94,
+      { name: 'Ash on the Wind', elites: ['shield', 'seer'], chapter: 3, lvl: 36, gear: 70, champ: 18, tough: 0.93,
         waves: [[2, 'shield', 10, 5, 'C'], [6, 'seer', 2, 2, 'C'], [14, 'runner', 36, 7, 'F'], [22, 'walker', 30, 9, 'L'], [28, 'archer', 9, 5, 'R'], [36, 'champion', 1, 0, 'R'], [40, 'shield', 12, 6, 'L'], [46, 'seer', 2, 2, 'L'], [54, 'runner', 48, 9, 'A'], [62, 'walker', 36, 11, 'R'], [70, 'archer', 12, 6, 'F'], [76, 'champion', 1, 0, 'L'], [82, 'shield', 12, 6, 'C'], [90, 'runner', 42, 7, 'F']] },
-      { name: 'The Uncrowned Host', elites: ['archer', 'shield'], chapter: 3, lvl: 39, gear: 80, champ: 20, tough: 1.23,
+      { name: 'The Uncrowned Host', elites: ['archer', 'shield'], chapter: 3, lvl: 39, gear: 80, champ: 20, tough: 1.24,
         waves: [[2, 'walker', 30, 9, 'A'], [6, 'archer', 9, 5, 'L'], [14, 'shield', 12, 6, 'R'], [20, 'seer', 2, 2, 'R'], [26, 'runner', 48, 9, 'F'], [36, 'champion', 1, 0, 'L'], [40, 'walker', 36, 11, 'C'], [46, 'archer', 12, 6, 'R'], [54, 'shield', 14, 7, 'L'], [58, 'seer', 3, 3, 'F'], [66, 'runner', 54, 9, 'A'], [76, 'warlord', 1, 0, 'C'], [80, 'walker', 36, 11, 'F'], [86, 'archer', 12, 6, 'C'], [94, 'shield', 12, 6, 'R'], [100, 'runner', 42, 7, 'L']] }
     ]
   };
@@ -671,6 +676,16 @@
 
   /* ---------- Patch notes: what changed in each build, newest first. Shown from the camp and from Settings. ---------- */
   D.patchNotes = [
+    { v: '0.11.0', date: '7 Dec 2026', title: 'Learn a second skill', items: [
+      'Horde Defense: when an elite or a boss falls you now pick one card. A card either teaches a hero one of their other two skills, or changes a skill a hero already holds. Either way it lasts for the rest of that fight.',
+      'A learned skill is a second, round button beside the hero\'s picture. It is ready at once, fills on its own wait, and can be set off as many times in a stage as an ultimate: 2 times, or 3 and 4 with the Rune stone. A hero holds two skills at most.',
+      'For a hero who holds one skill, about two cards in three teach a skill. The others change one.',
+      'The eight skills you could win in a fight before are now changes to one skill: Quick Hands, One More, Frostbite, Stagger, Shove, Second Wind, Strong Salve and Brace the Gate. The card reads "Hero · Skill → Change" and says what the change does, with the numbers before and after where there are any.',
+      'Those eight no longer boost a hero\'s ordinary blows for the whole fight.',
+      'Auto sets off a learned skill by the same rules as an ultimate.',
+      'On a keyboard, Q, W, E, R and T set off the learned skills of heroes 1 to 5.',
+      'The Skills list and the fight report name every learned skill and every change, and the report counts how often each skill was set off.',
+      'All ten stages were measured again with the new rules. Their toughness moved by 3% or less, and four Horde Defense rating letters moved one step.'] },
     { v: '0.10.0', date: '7 Dec 2026', title: 'Pick your ultimate', items: [
       'Horde Defense: before a fight you now pick one of each hero\'s three skills. That skill is the hero\'s ultimate in this mode. The start button reads "Pick skills" until every hero on the wall has one, and you can change a pick before any fight.',
       'Each ultimate can be set off 2 times in a stage. Gold dots on the hero\'s picture show the uses left, and a picture with none left turns grey.',
