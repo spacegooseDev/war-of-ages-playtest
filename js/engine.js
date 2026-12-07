@@ -157,6 +157,7 @@
       entry.turns = Math.max(entry.turns, turns);
       entry.fresh = (t === b.cur);
       entry.src = u.uid;   /* who gave it, so the report can credit them */
+      entry.foe = u.side === 'enemy' ? u.name : '';   /* an enemy's name outlasts its wave; its uid does not */
       if (f.id === 'shield') {
         var amt = Math.round(f.pctHp ? u.max * f.pctHp : effAtk(u) * (f.m || 1));
         entry.amount = Math.max(entry.amount || 0, amt);
@@ -283,7 +284,8 @@
             var d = Math.max(1, Math.round(u.max * (u.boss ? def.boss : def.val))), was = u.hp, by = unitOf(u.fx[i].src);
             u.hp = Math.max(0, u.hp - d);
             u.st.taken += was - u.hp; if (by) by.st.dealt += was - u.hp;
-            if (by && by.side === 'enemy') { b.hurt = b.hurt || {}; b.hurt[by.name] = (b.hurt[by.name] || 0) + (was - u.hp); }
+            var foe = by ? (by.side === 'enemy' ? by.name : '') : (u.fx[i].foe || '');   /* by is null once that enemy's wave is cleared */
+            if (foe && u.side !== 'enemy') { b.hurt = b.hurt || {}; b.hurt[foe] = (b.hurt[foe] || 0) + (was - u.hp); }
             ev.push({ t: 'dmg', uid: u.uid, src: 0, amount: d, absorbed: 0, crit: false, hp: u.hp, dot: u.fx[i].id });
             if (u.hp <= 0) { kill(u); if (by) by.st.kills++; }
           }
@@ -371,7 +373,8 @@
         stars: b.over === 'win' ? (alive === b.heroes.length ? 3 : alive === b.heroes.length - 1 ? 2 : 1) : 0,
         stats: b.heroes.map(function (h) { return { id: h.id, alive: h.alive, dealt: h.st.dealt, taken: h.st.taken, blocked: h.st.blocked, healed: h.st.healed, kills: h.st.kills, best: h.st.best, bestBy: h.st.bestBy, skills: h.st.skills, fx: h.st.fx }; }),
         /* the kind of enemy that took the most health off the team, for the report only */
-        worst: (function () { var k, top = null, all = 0, m = b.hurt || {}; for (k in m) { all += m[k]; if (top === null || m[k] > m[top]) top = k; } return top !== null && all > 0 ? { name: top, dealt: m[top], share: m[top] / all } : null; })() };
+        worst: (function () { var k, i, top = null, all = 0, m = b.hurt || {}; for (k in m) if (top === null || m[k] > m[top]) top = k; for (i = 0; i < b.heroes.length; i++) all += b.heroes[i].st.taken;   /* a share of everything the team took */
+          return top !== null && m[top] > 0 && all > 0 ? { name: top, dealt: m[top], share: Math.min(1, m[top] / all) } : null; })() };
     };
     return b;
   };

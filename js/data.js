@@ -577,6 +577,10 @@
 
   /* ---------- Patch notes: what changed in each build, newest first. Shown from the camp and from Settings. ---------- */
   D.patchNotes = [
+    { v: '0.9.3', date: '7 Dec 2026', title: 'Report and screen fixes', items: [
+      'Campaign report: the share shown for the enemy that hurt you most could read too high when poison, bleeding or burning from an earlier wave kept hurting your heroes. That damage is now counted for the enemy that caused it.',
+      'Horde Defense: floating numbers and skill names could be pushed far to the right after the screen changed size, or jump sideways as they rose. Both are fixed.',
+      'Horde Defense on a wide screen: the wall could shift to the right if the screen changed size while an "Ultimate ready" tag was showing. It now stays in place.'] },
     { v: '0.9.2', date: '6 Dec 2026', title: 'Fuller fight reports', items: [
       'Campaign report: under each hero you now see kills, their biggest hit and the skill that made it, how many skills they used, and how many harmful effects they landed on enemies.',
       'Campaign report: a new line names the enemy that hurt your team most, with its share of the damage you took.',

@@ -361,12 +361,25 @@
   function layout(f) {
     var w = f.w, hh = f.h, land = w >= hh * 1.2, top = land ? 50 : 92, bot = land ? 64 : 126, R = hh - top - bot, G, F, half;
     f.U = W.clamp(Math.min(w, hh) * 0.2, 58, 128);
-    /* where the hero pictures end, so floating words are not written under them */
-    f.colR = 0; f.colB = 0; try { var hr = f.heroesEl.getBoundingClientRect(), kr = f.canvas.getBoundingClientRect(); f.colR = hr.right - kr.left; f.colB = hr.bottom - kr.top; } catch (e) {}
+    /* where the hero pictures end, so floating words are not written under them: the pictures and the Skills button only,
+       because the tag beside a picture comes and goes and this is measured only when the screen changes size */
+    f.colR = 0; f.colB = 0;
+    try {
+      var kr = f.canvas.getBoundingClientRect(), hk = f.heroesEl.querySelectorAll('.hd-hero, .hd-skillbtn'), hi;
+      f.colB = f.heroesEl.getBoundingClientRect().bottom - kr.top;
+      for (hi = 0; hi < hk.length; hi++) f.colR = Math.max(f.colR, hk[hi].getBoundingClientRect().right - kr.left);
+    } catch (e) {}
     if (land) {
       half = R * 0.3;
       /* room for the hero pictures down the left side, so the heroes on the wall are not behind them */
-      var col = 0; try { col = f.heroesEl.getBoundingClientRect().right - f.canvas.getBoundingClientRect().left; } catch (e) {}
+      /* measured from the pictures (and the gap that follows each one), never from the tag or the skill icons beside them:
+         those come and go, and this runs again every time the screen changes size */
+      var col = 0;
+      try {
+        var cl = f.canvas.getBoundingClientRect().left, sl = f.heroesEl.querySelectorAll('.hd-heroslot'), sb = f.heroesEl.querySelector('.hd-skillbtn'), si, sg;
+        for (si = 0; si < sl.length; si++) { sg = parseFloat(getComputedStyle(sl[si]).columnGap) || 0; col = Math.max(col, sl[si].firstChild.getBoundingClientRect().right + sg - cl); }
+        if (sb) col = Math.max(col, sb.getBoundingClientRect().right - cl);
+      } catch (e) { col = f.colR; }
       G = [Math.max(150, w * 0.2, (col + 6 + 0.42 * f.U + 0.566 * half + 0.098 * w) / 1.1), top + R * 0.6]; F = [w * 0.98, top + R * 0.2];
     }
     else { G = [w * 0.36, top + R * 0.78]; F = [w * 1.02, top + R * 0.13]; half = w * 0.27; }
@@ -1173,7 +1186,7 @@
       var y = x.y - Math.min(1, p * 1.6) * 24;
       ctx.globalAlpha = p > 0.7 ? 1 - (p - 0.7) / 0.3 : 1;
       ctx.font = '700 ' + x.size + 'px "Alegreya Sans", system-ui, sans-serif';
-      var tw = ctx.measureText(x.text).width / 2 + 5, lo = f.colR && y < f.colB + 8 ? f.colR + tw : tw, tx = W.clamp(x.x, lo, Math.max(lo, w - tw));
+      var tw = ctx.measureText(x.text).width / 2 + 5, lo = f.colR && x.y - 24 < f.colB + 8 ? f.colR + tw : tw, tx = W.clamp(x.x, lo, Math.max(lo, w - tw));   /* x.y - 24: the top of its rise */
       ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(0,0,0,0.9)'; ctx.strokeText(x.text, tx, y);
       ctx.fillStyle = x.color; ctx.fillText(x.text, tx, y);
       return true;
