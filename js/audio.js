@@ -547,6 +547,44 @@ window.WOA = window.WOA || {};
     for (var i = 0; i < 2; i++) { var s = O(ctx, 'sine', fr[i] * p, t, 1.35); s.frequency.exponentialRampToValueAtTime(fr[i] * 0.86 * p, t + 1.2); s.connect(tr); }
     return 1.6;
   };
+  // a spirit wolf's howl: a voice gliding up, held with a slow vibrato, falling away, with breath and distance
+  SND.wolf_howl = function (ctx, d, t, o) {
+    var p = o.p, b = bus(ctx, d, o, 0.8);
+    var g = G(ctx, 0), fm = F(ctx, 'peaking', 1050 * p, 1.6, 7), lp = F(ctx, 'lowpass', 2600, 0.7);
+    chain(g, fm, lp, b); AHR(g.gain, t, 0.25, 0.5, 0.95, 0.6);
+    var vib = O(ctx, 'sine', 5.5, t, 1.9), vd = G(ctx, 0);
+    vd.gain.setValueAtTime(0, t); vd.gain.linearRampToValueAtTime(0, t + 0.45); vd.gain.linearRampToValueAtTime(8 * p, t + 0.9); vib.connect(vd);
+    var vo = [['sine', 0, 1], ['triangle', 6, 0.35]];
+    for (var i = 0; i < 2; i++) {
+      var s = O(ctx, vo[i][0], 420 * p, t, 1.9), sg = G(ctx, vo[i][2]); s.detune.value = vo[i][1];
+      s.frequency.exponentialRampToValueAtTime(700 * p, t + 0.5); s.frequency.setValueAtTime(700 * p, t + 0.8);
+      s.frequency.exponentialRampToValueAtTime(450 * p, t + 1.8);
+      vd.connect(s.frequency); chain(s, sg, g);
+    }
+    nsweep(ctx, b, t, 'bandpass', [[0, 900 * p], [0.5, 1400 * p], [1.6, 800 * p]], 1.2, 0.2, 0.9, 0.6, 0.08, o, 'p');
+    return 1.9;
+  };
+  // a heavy two-handed axe blow: the cut, a deep thump and drum the ground feels, a short ring of iron
+  SND.axe_heavy = function (ctx, d, t, o) {
+    var p = o.p, b = bus(ctx, d, o, 0.35, 2.2);
+    slashImpact(ctx, b, t, p, o, 1.0);
+    thump(ctx, b, t + 0.01, 72 * p, 34 * p, 0.14, 0.6, 1.0);
+    drum(ctx, b, t + 0.005, 55 * p, 0.8, 0.8, o, { rev: 0.4, skin: 700, slap: 0.12 });
+    nhit(ctx, b, t + 0.01, 'lowpass', 260, 0.8, 0.002, 0.35, 0.6, o, 'b');
+    metal(ctx, b, t + 0.005, 1250 * p, [[1, 1, 0.3], [1.006, 0.6, 0.28], [2.41, 0.4, 0.2], [3.37, 0.25, 0.12]], 0.22);
+    return 0.9;
+  };
+  // a war banner thrown open: heavy cloth flapping, a snap, a short horn blat
+  SND.banner = function (ctx, d, t, o) {
+    var p = o.p, b = bus(ctx, d, o, 0.2), am = G(ctx, 0.5); am.connect(b);
+    var l = O(ctx, 'sine', 13, t, 0.75); l.frequency.linearRampToValueAtTime(6, t + 0.7);
+    var lg = G(ctx, 0.5); chain(l, lg, am.gain);
+    nsweep(ctx, am, t, 'bandpass', [[0, 420 * p], [0.3, 1100 * p], [0.68, 380 * p]], 1.6, 0.08, 0.2, 0.4, 1.0, o);
+    nsweep(ctx, am, t, 'bandpass', [[0, 160 * p], [0.3, 300 * p], [0.68, 150 * p]], 1, 0.08, 0.2, 0.4, 0.5, o, 'p');
+    nhit(ctx, b, t + 0.06, 'bandpass', 1800 * p, 1.2, 0.0008, 0.03, 0.45, o);
+    horn(ctx, b, t + 0.1, 98 * p, 0.42, 0.35, o, { att: 0.04, peak: 0.14, rel: 0.2, bright: 8, rev: 0.4, breath: 0.5 });
+    return 0.75;
+  };
   SND.victory = function (ctx, d, t, o) {
     var p = o.p, b = bus(ctx, d, o, 0.2);
     var hits = [[0, 70, 0.85, 0.5], [0.36, 92, 0.55, 0.3], [0.54, 92, 0.55, 0.3], [0.72, 62, 1.0, 0.9],
@@ -574,7 +612,7 @@ window.WOA = window.WOA || {};
   };
 
   // loudness of each sound (tuned with the offline check so peaks sit in range)
-  var LEVEL = { ui_tap: 2.275, ui_back: 0.665, ui_open: 0.252, ui_error: 0.343, tab: 2.466, coin: 0.158, level_up: 0.486, star: 1.079, chest: 0.374, recruit_horn: 0.488, equip: 0.258, upgrade: 0.319, sell: 0.425, wave_start: 1.013, boss_arrive: 0.824, turn: 1.186, swing: 0.715, hit_blade: 1.533, hit_blunt: 1.702, hit_arrow: 0.352, throw: 1.037, crit: 2.28, block: 2.087, heal: 0.53, buff: 0.338, debuff: 0.395, stun: 0.966, freeze: 1.266, burn: 0.439, bleed: 0.663, death: 0.506, spectral: 0.888, victory: 0.681, defeat: 0.531 };
+  var LEVEL = { ui_tap: 2.275, ui_back: 0.665, ui_open: 0.252, ui_error: 0.343, tab: 2.466, coin: 0.158, level_up: 0.486, star: 1.079, chest: 0.374, recruit_horn: 0.488, equip: 0.258, upgrade: 0.319, sell: 0.425, wave_start: 1.013, boss_arrive: 0.824, turn: 1.186, swing: 0.715, hit_blade: 1.533, hit_blunt: 1.702, hit_arrow: 0.352, throw: 1.037, crit: 2.28, block: 2.087, heal: 0.53, buff: 0.338, debuff: 0.395, stun: 0.966, freeze: 1.266, burn: 0.439, bleed: 0.663, death: 0.506, spectral: 0.888, victory: 0.681, defeat: 0.531, wolf_howl: 0.6, axe_heavy: 1.9, banner: 0.9 };
 
   /* ---------- music ---------- */
   function contNoise(ctx, o, kind, t) { return N(ctx, o, kind, t, null); }

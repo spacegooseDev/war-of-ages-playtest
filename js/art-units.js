@@ -13,7 +13,13 @@
  *   ids(), has(id), info(id), timing
  *   draw(ctx, id, o)      o = {x,y,h,facing,pose,t,time,alpha,flash,tint}
  *   portrait(ctx, id, x, y, w, h)
- *   picture(id, def)      a painted standing picture in place of the puppet (see "painted figures")
+ *   picture(id, def)      a painted standing picture in place of the puppet (see "painted figures");
+ *                         def.moves, def.tip, def.pivot add a move table (see "moves for painted figures")
+ *   pose(id, name, def)   one pose picture of a painted hero
+ *   moves(id), move(id, name)   a painted hero's move names, and a new spec of one move (or null)
+ *   drawBack(ctx, id, o)  a move's back layer; draw takes o.move (a move name or 'idle') and o.mt too,
+ *                         and o.box = [left, top, right], the free part of the screen a move keeps inside (optional)
+ *   fxPic(id, name)       an effect picture: { img, w, h, ax, ay } or null
  *   warm(ids, h)          pre-bake caches
  *   part(name, drawFn, opts)  add a new piece of kit (see PARTS below)
  *
@@ -1596,6 +1602,421 @@ function drawPicture(ctx, id, o) {
   } finally { ctx.restore(); }
 }
 
+/* ---------------------------------------------------------------- moves for painted figures
+ * A painted hero with a move table plays its skills as a few pose pictures swapped with hard cuts, never blended.
+ * Between cuts the picture is bent in 16 horizontal strips with the feet planted (lean, crouch, chest lift), and
+ * moved, turned and stretched as a whole. All of it is reached only through o.move being a string, Units.move,
+ * Units.moves, Units.pose, Units.fxPic and Units.drawBack; without o.move a painted hero draws as above.
+ * Move table (per name): { dur, hits, go, back, dim, impact, impact2, motes, follow, cues,
+ *   keys: [[t, pic, vals, smear?, alt?]], fx: [[t0, t1, kind, opts]], hops: [[t0, t1, amp]], tremble: [t0, t1, amp, hz],
+ *   breath }. vals: L lean at the crown (share of tall, + toward the foe), Sq crouch, Bv chest lift (shares of tall),
+ * dx, dy (game units), rot (radians), sx, sy, dark, glow, and e: 'in' | 'out' | 'lin' for the ease into that key.
+ * alt: added to the values while that key's picture is missing (the standing picture is used); a key without one
+ * keeps the alt of the key before it when both name the same picture. */
+var poseLib = {}, cutC = {}, warpBuf = null, preBuiltAt = -1, moveDbg = { pic: '', overflow: 0, over: '', feet: null, tip: null, pivot: null };
+var MVK = ['L', 'Sq', 'Bv', 'dx', 'dy', 'rot', 'sx', 'sy', 'dark', 'glow'];
+var IDLE_MV = { dur: 0, keys: [{ t: 0, pic: 'stand', v: {}, smear: null, alt: null, e: '' }], fx: [], hops: [], tremble: null, breath: 1 };
+var LEAN_MAX = 0.09, WARP_N = 16, PAD_X = 0.18, PAD_T = 0.04, SMEAR_T = 0.05;
+
+function nowMs() { return (window.performance && performance.now) ? performance.now() : Date.now(); }
+function num(v, d) { v = +v; return isFinite(v) ? v : d; }
+function pt2(a) { return a && isFinite(+a[0]) && isFinite(+a[1]) ? [+a[0], +a[1]] : null; }
+function copyJ(o) { return o == null ? null : JSON.parse(JSON.stringify(o)); }
+
+/* Turn one move table into the form the drawing reads: keys as objects, alt carried along a run of one picture. */
+function prepMove(m) {
+  var keys = [], i, k, prev = null, src = m.keys || [];
+  for (i = 0; i < src.length; i++) {
+    k = src[i];
+    var v = k[2] || {}, alt = k[4] || (prev && prev.pic === k[1] ? prev.alt : null);
+    prev = { t: num(k[0], 0), pic: String(k[1] || 'stand'), v: v, smear: k[3] || null, alt: alt, e: v.e || '' };
+    keys.push(prev);
+  }
+  if (!keys.length) keys.push({ t: 0, pic: 'stand', v: {}, smear: null, alt: null, e: '' });
+  return {
+    dur: num(m.dur, 0), hits: (m.hits || []).slice(), go: m.go ? m.go.slice() : null, back: m.back ? m.back.slice() : null,
+    dim: num(m.dim, 0), impact: m.impact || null, impact2: m.impact2 || null, motes: m.motes || null,
+    follow: m.follow == null ? 0.22 : num(m.follow, 0.22), cues: m.cues || [], keys: keys, fx: m.fx || [],
+    hops: m.hops || [], tremble: m.tremble || null, breath: m.breath == null ? 1 : num(m.breath, 1), fallBreath: !!m.fallBreath,
+    tipFrom: m.tipFrom === 'top' ? 'top' : 'tip'
+  };
+}
+function prepMoves(tab) {
+  var out = {}, n;
+  for (n in tab) if (Object.prototype.hasOwnProperty.call(tab, n) && n !== 'idle') out[n] = prepMove(tab[n]);
+  return out;
+}
+/* One picture of a painted hero: 'stand' is the body picture, others come from Units.pose. */
+function picOf(id, name) {
+  if (name === 'stand') return pics[id] || null;
+  var L = poseLib[id];
+  return L && L[name] ? L[name] : null;
+}
+function havePic(id, name) { return !!picOf(id, name); }
+/* The picture a key shows, chosen once when the key starts, so a picture that arrives mid-key waits for the next key. */
+function cutPic(id, mvName, i, want, keep) {
+  var c = cutC[id];
+  if (keep && c && c.mv === mvName && c.i === i && c.want === want) return c.r;
+  var r = havePic(id, want) ? want : 'stand';
+  if (keep) cutC[id] = { mv: mvName, i: i, want: want, r: r };
+  return r;
+}
+function easeBy(e, u) { return e === 'in' ? eIn(u) : e === 'out' ? eOut(u) : e === 'lin' ? clamp(u, 0, 1) : sm(u); }
+function keyVal(k, name, miss) {
+  var d = name === 'sx' || name === 'sy' ? 1 : 0, v = k.v[name] == null ? d : num(k.v[name], d);
+  if (miss && k.alt && k.alt[name] != null) v += num(k.alt[name], 0);
+  return v;
+}
+/* Everything about one moment of a move: the picture, the values, the effects' timing. noBreath: for the points
+   handed to the fight (they are taken without the idle sway). keep: remember the cut picture (drawing only). */
+function moveState(id, mv, mvName, mt, time, seed, noBreath, keep) {
+  var ks = mv.keys, n = ks.length, i = 0, s = {}, j;
+  while (i + 1 < n && ks[i + 1].t <= mt) i++;
+  var k0 = ks[i], k1 = i + 1 < n ? ks[i + 1] : null;
+  var r0 = cutPic(id, mvName, i, k0.pic, keep), miss0 = r0 !== k0.pic, miss1 = k1 ? !havePic(id, k1.pic) : false;
+  var w = k1 ? easeBy(k1.e, (mt - k0.t) / Math.max(1e-6, k1.t - k0.t)) : 0;
+  for (j = 0; j < MVK.length; j++) {
+    var a = keyVal(k0, MVK[j], miss0);
+    s[MVK[j]] = k1 ? lerp(a, keyVal(k1, MVK[j], miss1), w) : a;
+  }
+  s.pic = r0; s.P = picOf(id, r0); s.i = i;
+  if (k0.smear && mt - k0.t < SMEAR_T && i > 0) {            /* the smear hides a cut; only where the picture really changes */
+    var rp = havePic(id, ks[i - 1].pic) ? ks[i - 1].pic : 'stand';
+    if (rp !== r0) {
+      var su = 1 - clamp((mt - k0.t) / SMEAR_T, 0, 1), sme = k0.smear;
+      s.sx *= 1 + (num(sme.sx, 1) - 1) * su; s.sy *= 1 + (num(sme.sy, 1) - 1) * su; s.L += num(sme.L, 0) * su;
+    }
+  }
+  for (j = 0; j < mv.hops.length; j++) {
+    var hp = mv.hops[j];
+    if (mt >= hp[0] && mt <= hp[1]) s.dy -= num(hp[2], 0) * Math.sin(PI * (mt - hp[0]) / Math.max(1e-6, hp[1] - hp[0]));
+  }
+  var tr = mv.tremble;
+  if (tr && mt >= tr[0] && mt < tr[1]) s.L += num(tr[2], 0) * Math.sin(TAU * num(tr[3], 18) * mt);
+  if (!noBreath) {
+    var bf = mv.breath;
+    if (mv.fallBreath) bf *= 1 - clamp(mt / 0.3, 0, 1);
+    if (r0 === 'fallen') bf = 0;
+    if (bf) {
+      var sd = seed % 100 / 100 * TAU;
+      s.Bv += bf * 0.006 * Math.sin(time * 1.55 + sd); s.L += bf * 0.006 * Math.sin(time * 0.55 + sd * 1.3);
+    }
+  }
+  s.L = clamp(s.L, -LEAN_MAX, LEAN_MAX); s.Sq = clamp(s.Sq, 0, 0.2); s.Bv = clamp(s.Bv, -PAD_T, PAD_T);
+  return s;
+}
+/* Where a row of the picture goes when bent: x and y offsets in picture pixels (h = height above the soles / tall). */
+function warpOx(P, s, y) { var h = clamp((P.feet[1] - y) / P.tall, 0, 1.4); return P.tall * s.L * h * h; }
+function warpOy(P, s, y) {
+  var h = clamp((P.feet[1] - y) / P.tall, 0, 1.4);
+  return P.tall * (s.Sq * Math.min(1, h / 0.5) - s.Bv * clamp((h - 0.45) / 0.35, 0, 1));
+}
+/* A picture point (its own pixels) on the screen, with the bend, the stretch, the turn and the move applied.
+   f = { x, y, H, facing, Sc } for this draw. */
+function ptScreen(P, s, f, px, py) {
+  var k = f.H / P.tall, qx = (px - P.feet[0] + warpOx(P, s, py)) * k * s.sx * f.facing, qy = (py - P.feet[1] + warpOy(P, s, py)) * k * s.sy;
+  var an = s.rot * f.facing, ca = Math.cos(an), sa = Math.sin(an);
+  return [f.x + f.facing * s.dx * f.Sc + qx * ca - qy * sa, f.y + s.dy * f.Sc + qx * sa + qy * ca];
+}
+/* A copy of the picture shrunk to the size it is drawn at (halving steps, then one last step), so it is sharp and
+   cheap to bend. Two sizes kept per picture; at most one made per frame; until then the full picture is read. */
+function preFor(P, c, build) {
+  var key = Math.round(c * 50), L = P.pre || (P.pre = []), i;
+  for (i = 0; i < L.length; i++) if (L[i].key === key) return L[i];
+  if (!build) return null;
+  var t = nowMs();
+  if (preBuiltAt >= 0 && t - preBuiltAt < 12 && t >= preBuiltAt) return null;
+  preBuiltAt = t;
+  var tw = P.w * c, th = P.h * c;
+  if (!(tw >= 1 && th >= 1) || tw > 4096 || th > 4096) return null;
+  var cur = P.img, cw = P.w, ch = P.h, cv, g;
+  while (cw > tw * 2 && cw > 2 && ch > 2) {
+    cv = mk(cw / 2, ch / 2); g = cv.getContext('2d'); g.imageSmoothingQuality = 'high';
+    g.drawImage(cur, 0, 0, cw, ch, 0, 0, cw / 2, ch / 2);
+    cur = cv; cw /= 2; ch /= 2;
+  }
+  cv = mk(tw, th); g = cv.getContext('2d'); g.imageSmoothingQuality = 'high';
+  g.drawImage(cur, 0, 0, cw, ch, 0, 0, tw, th);
+  var e = { key: key, c: c, cv: cv, w: tw, h: th };
+  L.unshift(e); if (L.length > 2) L.length = 2;
+  return e;
+}
+/* Bend the picture into the warp buffer (device pixels, feet planted) and colour it there. Returns the buffer's
+   used size and padding. src: the shrunk copy (scale c) or the full picture (read at its own size). */
+function warpInto(P, s, c, pre, o) {
+  var tall = P.tall, padX = Math.ceil(PAD_X * tall * c), padT = Math.ceil(PAD_T * tall * c);
+  var cw = pre ? pre.cv.width : P.w * c, ch = pre ? pre.cv.height : P.h * c, ssc = pre ? 1 : 1 / c, img = pre ? pre.cv : P.img;
+  var bw = Math.min(4096, Math.ceil(cw) + padX * 2), bh = Math.min(4096, Math.ceil(ch) + padT + 2);
+  if (!warpBuf || warpBuf.width < bw || warpBuf.height < bh) warpBuf = mk(Math.max(bw, warpBuf ? warpBuf.width : 0, 64), Math.max(bh, warpBuf ? warpBuf.height : 0, 64));
+  var g = warpBuf.getContext('2d'), i, a, b, oa, ob, ya, yb, sH, over = 0;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
+  g.clearRect(0, 0, bw + 2, bh + 2);
+  g.imageSmoothingQuality = 'high';
+  var sh = ch / WARP_N;
+  for (i = 0; i < WARP_N; i++) {
+    a = i * sh; b = a + sh;
+    oa = warpOx(P, s, a / c) * c; ob = warpOx(P, s, b / c) * c;
+    ya = padT + a + warpOy(P, s, a / c) * c; yb = padT + b + warpOy(P, s, b / c) * c;
+    if (Math.abs(oa) > padX || Math.abs(ob) > padX) over = Math.max(over, Math.abs(oa), Math.abs(ob));
+    if (ya < 0) over = Math.max(over, -ya);
+    sH = Math.min(sh + 1, ch - a);
+    if (!(sH > 0)) continue;
+    g.setTransform(1, 0, (ob - oa) / sh, (yb - ya) / sh, padX + oa, ya);
+    g.drawImage(img, 0, a * ssc, cw * ssc, Math.min(sH * ssc, (pre ? ch : P.h) - a * ssc), 0, 0, cw, sH);
+  }
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  moveDbg.overflow = over; moveDbg.over = over ? 'a bent row left the warp buffer by ' + over.toFixed(1) + ' device px' : '';
+  if (s.dark > 0 || o.tint || o.flash > 0) {                 /* colour only the figure, as the standing path does */
+    g.globalCompositeOperation = 'source-atop';
+    if (s.dark > 0) { g.globalAlpha = clamp(s.dark, 0, 1); g.fillStyle = '#0a0d14'; g.fillRect(0, 0, bw, bh); }
+    if (o.tint) { g.globalAlpha = 0.35; g.fillStyle = o.tint; g.fillRect(0, 0, bw, bh); }
+    if (o.flash > 0) { g.globalAlpha = clamp(+o.flash, 0, 1); g.fillStyle = '#ffffff'; g.fillRect(0, 0, bw, bh); }
+    g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+  }
+  return { w: bw, h: bh, padX: padX, padT: padT };
+}
+/* The figure itself: one draw of the bent buffer (or of the shrunk copy when nothing bends or colours it). */
+function drawFigure(ctx, P, s, f, dpr, o) {
+  var c = f.H / P.tall * dpr, pre = preFor(P, c, true), cb = pre ? pre.c : c, r = c / cb;
+  var bend = s.L !== 0 || s.Sq !== 0 || s.Bv !== 0 || s.dark > 0 || !!o.tint || o.flash > 0;
+  ctx.save();
+  try {
+    ctx.translate(f.x + f.facing * s.dx * f.Sc, f.y + s.dy * f.Sc); ctx.rotate(s.rot * f.facing);
+    ctx.scale(f.facing * s.sx * r / dpr, s.sy * r / dpr);
+    ctx.imageSmoothingQuality = 'high';
+    if (!bend) {
+      if (pre) ctx.drawImage(pre.cv, -P.feet[0] * cb, -P.feet[1] * cb);
+      else ctx.drawImage(P.img, -P.feet[0] * cb, -P.feet[1] * cb, P.w * cb, P.h * cb);
+    } else {
+      var b = warpInto(P, s, cb, pre, o);
+      ctx.drawImage(warpBuf, 0, 0, b.w, b.h, -(b.padX + P.feet[0] * cb), -(b.padT + P.feet[1] * cb), b.w, b.h);
+    }
+  } finally { ctx.restore(); }
+}
+/* Make one missing shrunk copy for a picture this move will show, so a cut never waits on it. True when it tried. */
+function warmMove(id, mv, H, dpr) {
+  var i, P;
+  for (i = 0; i < mv.keys.length; i++) {
+    P = picOf(id, mv.keys[i].pic);
+    if (P && !preFor(P, H / P.tall * dpr, false)) { preFor(P, H / P.tall * dpr, true); return true; }
+  }
+  return false;
+}
+/* While he stands idle, make the shrunk copies of every picture his moves show, one at a time and at most one
+   every 0.1 s (the entrance's first), so the first strike, banner, hit or fall does not stall on making one. */
+var warmAt = -1;
+function warmAll(id, p, H, dpr) {
+  var t = nowMs(), names, i;
+  if (warmAt >= 0 && t >= warmAt && t - warmAt < 100) return;
+  warmAt = t;
+  names = ['enter'].concat(Object.keys(p.mv));
+  for (i = 0; i < names.length; i++) if (p.mv[names[i]] && warmMove(id, p.mv[names[i]], H, dpr)) return;
+}
+function accentOf(u) { var ac = u.pal.accent; return (ac[0] | 0) + ',' + (ac[1] | 0) + ',' + (ac[2] | 0); }
+/* The axe point of the picture in use, else the standing one's, else his hand. */
+function tipPoint(id, P) { return P.tip || (P === pics[id] && P.hand) || [P.feet[0] + P.tall * 0.25, P.feet[1] - P.tall * 0.5]; }
+function swooshFx(ctx, id, s, f, u, fx, mt, a) {
+  var q = fx[3] || {}, uu = (mt - fx[0]) / 0.12;
+  if (uu < 0 || uu >= 1) return;
+  var Pn = picOf(id, havePic(id, q.to) ? q.to : 'stand'), Po = picOf(id, havePic(id, q.from) ? q.from : 'stand');
+  if (!Pn || !Po || Pn === Po) return;
+  var tn = tipPoint(id, Pn), to = tipPoint(id, Po), pv = Pn.pivot || (pics[id] && pics[id].pivot);
+  if (!pv) return;
+  var still = { L: 0, Sq: 0, Bv: 0, dx: s.dx, dy: s.dy, rot: s.rot, sx: s.sx, sy: s.sy };
+  /* the old tip, carried into the new picture's frame by the feet, so both ends share one pivot */
+  var oldIn = [Pn.feet[0] + (to[0] - Po.feet[0]) * Pn.tall / Po.tall, Pn.feet[1] + (to[1] - Po.feet[1]) * Pn.tall / Po.tall];
+  var C = ptScreen(Pn, still, f, pv[0], pv[1]), A = ptScreen(Pn, still, f, oldIn[0], oldIn[1]), B = ptScreen(Pn, still, f, tn[0], tn[1]);
+  var rr = Math.sqrt((B[0] - C[0]) * (B[0] - C[0]) + (B[1] - C[1]) * (B[1] - C[1]));
+  if (!(rr > 1)) return;
+  var a0 = Math.atan2(A[1] - C[1], A[0] - C[0]), a1 = Math.atan2(B[1] - C[1], B[0] - C[0]), d = a1 - a0;
+  if (q.dir) { var sg = q.dir * f.facing; while (d * sg < 0) d += sg * TAU; }
+  else { while (d > PI) d -= TAU; while (d < -PI) d += TAU; }
+  var th = 0.06 * f.H, N = 14, j, an, wt, pass;
+  ctx.save();
+  try {
+    ctx.globalCompositeOperation = 'lighter';
+    for (pass = 0; pass < 2; pass++) {
+      ctx.globalAlpha = a * (1 - uu) * (pass ? 0.95 : 0.55);
+      ctx.fillStyle = pass ? 'rgb(255,255,255)' : 'rgb(' + accentOf(u) + ')';
+      var tk = th * (pass ? 0.45 : 1);
+      ctx.beginPath();
+      for (j = 0; j <= N; j++) { an = a0 + d * j / N; ctx.lineTo(C[0] + Math.cos(an) * rr, C[1] + Math.sin(an) * rr); }
+      for (j = N; j >= 0; j--) { an = a0 + d * j / N; wt = Math.sin(PI * 0.5 * j / N); ctx.lineTo(C[0] + Math.cos(an) * (rr - tk * wt), C[1] + Math.sin(an) * (rr - tk * wt)); }
+      ctx.closePath(); ctx.fill();
+    }
+  } finally { ctx.restore(); }
+}
+function chargeFx(ctx, id, s, f, u, fx, mt, a) {
+  var p = clamp((mt - fx[0]) / Math.max(1e-6, fx[1] - fx[0]), 0, 1), P = s.P, tp = tipPoint(id, P);
+  var X = ptScreen(P, s, f, tp[0], tp[1]), rr = (0.08 + 0.14 * p) * f.H;
+  var al = (0.4 + 0.6 * p) * (1 - 0.15 * (0.5 + 0.5 * Math.sin(TAU * 20 * mt)));
+  ctx.save();
+  try {
+    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a * clamp(al, 0, 1);
+    ctx.drawImage(sprite('glow:' + accentOf(u)), X[0] - rr, X[1] - rr, rr * 2, rr * 2);
+  } finally { ctx.restore(); }
+}
+function ringFx(ctx, s, f, fx, mt, a) {
+  var p = clamp((mt - fx[0]) / Math.max(1e-6, fx[1] - fx[0]), 0, 1), rx = (0.2 + 0.7 * p) * f.H;
+  ctx.save();
+  try {
+    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a * (1 - p) * 0.9;
+    ctx.strokeStyle = 'rgb(244,214,132)'; ctx.lineWidth = Math.max(0.5, 0.03 * f.H * (1 - p));
+    ctx.beginPath(); ctx.ellipse(f.x + f.facing * s.dx * f.Sc, f.y, rx, rx * 0.28, 0, 0, TAU); ctx.stroke();
+  } finally { ctx.restore(); }
+}
+function wolfFx(ctx, id, f, fx, mt, a, box) {
+  var t0 = fx[0], t1 = fx[1], grow, al, rise = 0;
+  if (mt < t0 + 0.25) { var p = sm((mt - t0) / 0.25); grow = 0.6 + 0.4 * p; al = 0.85 * p; }
+  else if (mt < t1 - 0.3) { grow = 1; al = 0.85 * (0.96 + 0.04 * Math.sin(TAU * 1.6 * (mt - t0))); }
+  else { var q = clamp((mt - (t1 - 0.3)) / 0.3, 0, 1); grow = 1 + 0.08 * q; al = 0.85 * (1 - q); rise = 0.05 * f.H * q; }
+  var W = picOf(id, 'wolfHowl'), off = 0.75 * f.H, bx = f.x - f.facing * off, by = f.y - rise, hh = 1.55 * f.H * grow;
+  if (W && box) { var wf = wolfFit(W, f, bx, by, hh, off, box); bx = wf[0]; hh = wf[1]; }
+  ctx.save();
+  try {
+    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a * clamp(al, 0, 1);
+    if (W) {
+      var sc = hh / W.h, base = W.base || [W.w / 2, W.h];
+      ctx.translate(bx, by); ctx.scale(f.facing * sc, sc); ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(W.img, -base[0], -base[1], W.w, W.h);
+    } else {                                                 /* no wolf picture: a gold glow where it would sit */
+      var gr = 0.6 * f.H * grow;
+      ctx.drawImage(sprite('glow:244,214,132'), bx - gr, by - hh * 0.5 - gr, gr * 2, gr * 2);
+    }
+  } finally { ctx.restore(); }
+}
+/* The free part of the screen, from the fight: o.box = [left, top, right] (the top is where its top bar ends).
+   A pose that would reach over the top (the raised banner on a short screen) is drawn smaller about his feet,
+   just enough to stay under it; not below 0.6 of its size. Stretch only, so the shrunk copies are kept. */
+function fitTop(P, s, f, box) {
+  var T = num(box[1], NaN);
+  if (!isFinite(T)) return;
+  var y0 = f.y + s.dy * f.Sc, a = ptScreen(P, s, f, 0, 0), b = ptScreen(P, s, f, P.w, 0), e = y0 - Math.min(a[1], b[1]);
+  if (!(e > 0) || y0 - e >= T) return;
+  var q = clamp((y0 - T) / e, 0.6, 1);
+  s.sx *= q; s.sy *= q;
+}
+/* The lying picture lies back from his feet, so near the screen's edge behind him its head end could run off. Then it
+   slides toward the foe: enough to reach the free part of the screen, but no further than its middle on his spot,
+   unless more is needed to keep it on the screen at all. */
+function fitBack(P, s, f, box) {
+  var L = num(box[0], NaN), R = num(box[2], NaN);
+  if (!isFinite(L) || !isFinite(R)) return;
+  var k = f.H / P.tall * s.sx, back = f.x + f.facing * (s.dx * f.Sc - P.feet[0] * k);
+  var edge = f.facing === 1 ? L : R, screen = f.facing === 1 ? 0 : R + L;
+  var needBox = f.facing * (edge - back), needScreen = f.facing * (screen - back), cap = (P.feet[0] - P.w / 2) * k;
+  var sh = Math.min(needBox, Math.max(cap, needScreen));
+  if (sh > 0) s.dx += sh / f.Sc;
+}
+/* The howling wolf's place and height kept inside o.box: lower than the top bar (drawn smaller), and when its
+   tail end runs off the screen behind him it slides toward him, at most to his feet, then is drawn smaller about
+   its paws. Not below 0.6 of its size. Returns [paws x, height]. */
+function wolfFit(Wp, f, bx, by, hh, off, box) {
+  var base = Wp.base || [Wp.w / 2, Wp.h], sc = hh / Wp.h, min = 0.6 * sc, T = num(box[1], NaN);
+  var back = f.facing === 1 ? num(box[0], NaN) : num(box[2], NaN), room, need;
+  if (isFinite(T) && base[1] > 0 && by - base[1] * sc < T) sc = Math.max(min, (by - T) / base[1]);
+  if (isFinite(back) && base[0] > 0) {                       /* the tail end is base[0] picture pixels behind the paws either way */
+    room = f.facing * (bx - back); need = base[0] * sc;
+    if (need > room) {
+      var sh = Math.min(need - room, off);
+      bx += f.facing * sh; room += sh;
+      if (need > room) sc = Math.max(min, Math.max(0, room) / base[0]);
+    }
+  }
+  return [bx, sc * Wp.h];
+}
+function moveFrame(id, o) {
+  var u = resolve(id), h = +o.h > 0 ? +o.h : 150, H = h * u.cfg.heightScale;
+  return { u: u, f: { x: +o.x || 0, y: +o.y || 0, H: H, Sc: H / 100, facing: o.facing === -1 ? -1 : 1 } };
+}
+function moveOf(p, name) {
+  if (name !== 'idle' && p.mv && Object.prototype.hasOwnProperty.call(p.mv, name)) return { mv: p.mv[name], name: name };
+  return { mv: IDLE_MV, name: 'idle' };
+}
+/* The painted figure in a move (o.move a string, o.mt seconds since it began). Figure effects included. */
+function drawMove(ctx, id, o) {
+  var p = pics[id], m = moveOf(p, o.move), mv = m.mv, dpr = dprNow();
+  var a = o.alpha == null ? 1 : clamp(+o.alpha, 0, 1);
+  if (a <= 0) return;
+  var mt = Math.max(0, num(o.mt, 0)), time = num(o.time, 0);
+  if (m.name === 'fall' && !havePic(id, 'fallen')) {           /* no lying picture: the whole fall is the standing picture's */
+    drawPicture(ctx, id, { x: o.x, y: o.y, h: o.h, facing: o.facing, pose: 'dead', t: mt, time: time, alpha: o.alpha, flash: o.flash, tint: o.tint, bare: o.bare });
+    return;
+  }
+  var fr = moveFrame(id, o), u = fr.u, f = fr.f;
+  var s = moveState(id, mv, m.name, mt, time, u.cfg.seed, false, true), P = s.P;
+  if (!P) throw new Error('no picture for ' + s.pic);
+  if (o.box) fitTop(P, s, f, o.box);
+  if (o.box && s.pic === 'fallen') fitBack(P, s, f, o.box);
+  moveDbg.pic = s.pic; moveDbg.overflow = 0; moveDbg.over = '';
+  var dtp = tipPoint(id, P), dpv = P.pivot || null;
+  moveDbg.feet = [f.x + f.facing * s.dx * f.Sc, f.y + s.dy * f.Sc]; moveDbg.tip = ptScreen(P, s, f, dtp[0], dtp[1]);
+  moveDbg.pivot = dpv ? ptScreen(P, s, f, dpv[0], dpv[1]) : null;
+  var k = f.H / P.tall, shW, shH, mid;
+  if (s.pic === 'fallen') { shW = P.w * k * 0.95; shH = 9 * f.Sc * 0.8; mid = f.x + f.facing * (s.dx * f.Sc + (P.w / 2 - P.feet[0]) * k); }
+  else { shW = 44 * f.Sc * 1.25; shH = 9 * f.Sc; mid = f.x + f.facing * s.dx * f.Sc * 0.5; }
+  ctx.save();
+  try {
+    ctx.globalAlpha = a;
+    ctx.drawImage(sprite('shadow'), mid - shW / 2, f.y - shH / 2, shW, shH);
+    drawFigure(ctx, P, s, f, dpr, o);
+    if (!o.bare) { ctx.globalAlpha = a * 0.55; ctx.drawImage(sprite('haze'), mid - shW * 0.75, f.y - shH * 1.1, shW * 1.5, shH * 1.6); }
+    var S = pics[id];
+    if (s.glow > 0.02 && S.hand) {                           /* the standing stand-in for a missing banner picture */
+      var gr = (6 + s.glow * 8) * f.Sc, G = ptScreen(S, s, f, S.hand[0], S.hand[1]);
+      ctx.save();
+      try {
+        ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a * clamp(s.glow, 0, 1) * 0.9;
+        ctx.drawImage(sprite('glow:' + accentOf(u)), G[0] - gr, G[1] - gr, gr * 2, gr * 2);
+      } finally { ctx.restore(); }
+    }
+    for (var i = 0; i < mv.fx.length; i++) {
+      var fx = mv.fx[i];
+      if (!(mt >= fx[0] && mt < fx[1])) continue;
+      if (fx[2] === 'charge') chargeFx(ctx, id, s, f, u, fx, mt, a);
+      else if (fx[2] === 'swoosh') swooshFx(ctx, id, s, f, u, fx, mt, a);
+    }
+  } finally { ctx.restore(); }
+  if (!warmMove(id, mv, f.H, dpr) && m.name === 'idle') warmAll(id, p, f.H, dpr);
+}
+/* The move's back layer (the banner's ground ring and the howling wolf), drawn behind every fighter. */
+function drawMoveBack(ctx, id, o) {
+  var p = pics[id], m = moveOf(p, o.move), mv = m.mv, i, fx, s = null;
+  var a = o.alpha == null ? 1 : clamp(+o.alpha, 0, 1), mt = Math.max(0, num(o.mt, 0));
+  if (a <= 0) return;
+  var fr = moveFrame(id, o);
+  for (i = 0; i < mv.fx.length; i++) {
+    fx = mv.fx[i];
+    if (!(mt >= fx[0] && mt < fx[1])) continue;
+    if (fx[2] === 'ring') { if (!s) s = moveState(id, mv, m.name, mt, 0, fr.u.cfg.seed, true, false); ringFx(ctx, s, fr.f, fx, mt, a); }
+    else if (fx[2] === 'wolf') wolfFx(ctx, id, fr.f, fx, mt, a, o.box || null);
+  }
+}
+/* The points handed to the fight, in shares of his drawn height from his feet, x toward the foe (facing 1). */
+function movePoint(id, mv, name, t, which) {
+  var s = moveState(id, mv, name, t, 0, 0, true, false), P = s.P, f = { x: 0, y: 0, H: 1, Sc: 0.01, facing: 1 }, q = null;
+  if (which === 'top' && P.top) q = P.top;
+  else if ((which === 'top' || which === 'hand') && P === pics[id] && P.hand) q = P.hand;   /* standing in for the banner */
+  if (!q) q = tipPoint(id, P);
+  var X = ptScreen(P, s, f, q[0], q[1]);
+  return [Math.round(X[0] * 1000) / 1000, Math.round(X[1] * 1000) / 1000];
+}
+function buildSpec(id, p, name) {
+  var mv = p.mv[name], t0 = mv.hits.length ? mv.hits[0] : 0, tip = movePoint(id, mv, name, t0, mv.tipFrom || 'tip');
+  var mo = copyJ(mv.motes);
+  if (mo) mo.pt = mo.from === 'self' ? movePoint(id, mv, name, t0, mo.pt === 'top' ? 'top' : 'hand') : null;
+  return {
+    name: name, dur: mv.dur, hits: mv.hits.slice(), go: mv.go ? mv.go.slice() : null, back: mv.back ? mv.back.slice() : null,
+    tip: tip, dim: mv.dim, impact: copyJ(mv.impact), impact2: copyJ(mv.impact2), motes: mo, follow: mv.follow, cues: copyJ(mv.cues) || []
+  };
+}
+/* A throw anywhere in the move path: moves off for this hero, today's painted figure from now on. */
+function movesFail(ctx, id, e) {
+  try { ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; } catch (e2) {}
+  warn('mv' + id, 'moves failed for ' + id + ', back to the plain painted figure: ' + (e && e.message));
+  if (pics[id]) pics[id].movesOff = true;
+}
+
 /* ---------------------------------------------------------------- public API */
 function build(id, cfg) {
   var c = normalize(id, cfg);
@@ -1624,6 +2045,10 @@ var API = {
   },
   draw: function (ctx, id, o) {
     if (pics[id]) {
+      if (o && typeof o.move === 'string' && pics[id].mv && !pics[id].movesOff) {
+        try { drawMove(ctx, id, o); return; }
+        catch (e) { movesFail(ctx, id, e); }                  /* then today's painted figure, this same frame */
+      }
       try { drawPicture(ctx, id, o); return; }
       catch (e) {
         warn('pic' + id, 'picture failed for ' + id + ', back to the drawn figure: ' + e.message); delete pics[id];
@@ -1639,9 +2064,60 @@ var API = {
     var im = def && def.img, iw = im ? im.naturalWidth || im.width : 0, ih = im ? im.naturalHeight || im.height : 0, f = def && def.feet || [];
     if (!(iw > 0 && ih > 0 && def.tall > 0)) { delete pics[id]; return API; }
     pics[id] = { img: im, w: iw, h: ih, feet: [f[0] >= 0 ? +f[0] : iw / 2, f[1] >= 0 ? +f[1] : ih], tall: +def.tall, hand: def.hand ? [+def.hand[0], +def.hand[1]] : null };
+    if (def.moves) {                                         /* a move table: this hero's skills get pose pictures (see "moves") */
+      try {
+        pics[id].mv = prepMoves(def.moves); pics[id].tip = pt2(def.tip); pics[id].pivot = pt2(def.pivot); pics[id].back = pt2(def.back);
+      } catch (e) { warn('mvdef' + id, 'move table refused for ' + id + ': ' + e.message); delete pics[id].mv; }
+    }
     return API;
   },
   hasPicture: function (id) { return !!pics[id]; },
+  /* register one pose picture of a painted hero (art-pictures.js calls it as each file arrives): def = { img, feet,
+     tall, tip, pivot, top, base, jaw }, all in that file's own pixels. No img takes it away again. */
+  pose: function (id, name, def) {
+    id = String(id); name = String(name);
+    var im = def && def.img, iw = im ? im.naturalWidth || im.width : 0, ih = im ? im.naturalHeight || im.height : 0;
+    var L = poseLib[id] || (poseLib[id] = {});
+    if (!(iw > 0 && ih > 0)) { delete L[name]; return API; }
+    L[name] = { img: im, w: iw, h: ih, feet: pt2(def.feet) || [iw / 2, ih], tall: def.tall > 0 ? +def.tall : (pics[id] ? pics[id].tall : ih),
+      tip: pt2(def.tip), pivot: pt2(def.pivot), top: pt2(def.top), base: pt2(def.base), jaw: pt2(def.jaw), hand: null };
+    return API;
+  },
+  /* the names of a painted hero's moves ([] for a drawn figure, or once its moves are off) */
+  moves: function (id) {
+    var p = pics[id];
+    return p && p.mv && !p.movesOff ? Object.keys(p.mv) : [];
+  },
+  /* a new spec of one move for the fight (times from the move's start, points in shares of his drawn height), or null */
+  move: function (id, name) {
+    var p = pics[id];
+    if (!p || !p.mv || p.movesOff || name === 'idle' || !Object.prototype.hasOwnProperty.call(p.mv, name)) return null;
+    try { return buildSpec(id, p, name); }
+    catch (e) { warn('mvspec' + id + name, 'move ' + name + ' failed for ' + id + ': ' + e.message); return null; }
+  },
+  /* the move's back layer (drawn behind every fighter); a no-op unless o.move is a string and an effect is live */
+  drawBack: function (ctx, id, o) {
+    var p = pics[id];
+    if (!p || !p.mv || p.movesOff || !o || typeof o.move !== 'string') return;
+    try { drawMoveBack(ctx, id, o); }
+    catch (e) { movesFail(ctx, id, e); }
+  },
+  /* an effect picture of a painted hero ('wolfLeap': anchor = the open jaws; 'wolfHowl': the bottom of the paws):
+     { img, w, h, ax, ay } in its own pixels, or null */
+  fxPic: function (id, name) {
+    var p = pics[id], q = poseLib[id] && poseLib[id][name];
+    if (!p || p.movesOff || !q) return null;
+    var an = name === 'wolfHowl' ? (q.base || q.jaw) : (q.jaw || q.base);
+    if (!an) an = [q.w / 2, q.h / 2];
+    return { img: q.img, w: q.w, h: q.h, ax: an[0], ay: an[1] };
+  },
+  /* for the dev page: the picture the last move draw used, and whether a bent row left the warp buffer */
+  _moveInfo: function (id, name) {
+    var p = pics[id], mv = p && p.mv && Object.prototype.hasOwnProperty.call(p.mv, name) ? p.mv[name] : null;
+    if (!mv) return null;
+    return { dur: mv.dur, hits: mv.hits.slice(), keys: mv.keys.map(function (k) { return [k.t, k.pic]; }), fx: copyJ(mv.fx), cues: copyJ(mv.cues) };
+  },
+  _moveDebug: function () { return { pic: moveDbg.pic, overflow: moveDbg.overflow, over: moveDbg.over, feet: moveDbg.feet, tip: moveDbg.tip, pivot: moveDbg.pivot }; },
   portrait: function (ctx, id, x, y, w, h) {
     try { portrait(ctx, id, x, y, w, h); }
     catch (e) { warn('portrait' + id, 'portrait failed for ' + id + ': ' + e.message); }

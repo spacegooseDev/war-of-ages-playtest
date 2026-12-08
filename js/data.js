@@ -148,12 +148,13 @@
     hrafn: { id: 'hrafn', name: 'Jarl Hrafn', title: 'Jarl', age: 'viking', role: 'attack', rarity: 'legendary', starter: true,
       base: { hp: 1040, atk: 112, def: 62, spd: 103, crit: 12 },
       lore: 'Lord of a hundred oars. Men follow him because he has never asked them to go first.',
-      passive: { id: 'aura', name: 'Raven Lord', desc: 'With the Jarl on the team, every ally has 10% more Attack.', atk: 0.1 },
+      passive: { id: 'aura', name: 'Wolf Lord', desc: 'With the Jarl on the team, every ally has 10% more Attack.', atk: 0.1 },
       skills: [
         S('hrafn1', 'Lordly Stroke', 'strike', 0, 'melee', 'enemy', 'Strikes one enemy.', [{ k: 'dmg', m: 1.1 }]),
-        S('hrafn2', 'Raven Banner', 'rally', 4, 'support', 'allies', 'Raises every ally\'s Attack and Defense for 2 turns.', [{ k: 'buff', id: 'atkUp', turns: 2, to: 'allies' }, { k: 'buff', id: 'defUp', turns: 2, to: 'allies' }]),
-        S('hrafn3', 'Jarl\'s Judgment', 'execute', 5, 'melee', 'enemy', 'A mighty blow that cuts through 30% of the enemy\'s Defense. If it falls, every ally is healed a little.', [{ k: 'dmg', m: 2.9, pierce: 0.3 }, { k: 'onKill', fx: [{ k: 'heal', pct: 0.1, to: 'allies' }] }])
-      ] },
+        S('hrafn2', 'Howl of the Pack', 'roar', 4, 'support', 'allies', 'Raises every ally\'s Attack and Defense for 2 turns.', [{ k: 'buff', id: 'atkUp', turns: 2, to: 'allies' }, { k: 'buff', id: 'defUp', turns: 2, to: 'allies' }]),
+        S('hrafn3', 'Jarl\'s Judgment', 'execute', 5, 'melee', 'enemy', 'A mighty blow that cuts through 30% of the enemy\'s Defense. If it falls, his spirit wolf leaps onto another enemy and every ally is healed a little.', [{ k: 'dmg', m: 2.6, pierce: 0.3 }, { k: 'onKill', fx: [{ k: 'heal', pct: 0.1, to: 'allies' }, { k: 'dmg', m: 1.2, to: 'random', n: 1 }] }])
+      ],
+      moves: { hrafn1: 'strike', hrafn2: 'banner', hrafn3: 'judgment' } },
     /* Seven more heroes, added in 0.4.0 so there is more to summon. Stand-ins like the first ten. */
     astrid: { id: 'astrid', name: 'Astrid', title: 'Spear-Maiden', age: 'viking', role: 'attack', rarity: 'rare',
       base: { hp: 880, atk: 106, def: 50, spd: 105, crit: 10 },
@@ -805,6 +806,13 @@
 
   /* ---------- Patch notes: what changed in each build, newest first. Shown from the camp and from Settings. ---------- */
   D.patchNotes = [
+    { v: '0.16.0', date: '8 Dec 2026', title: 'Jarl moves', items: [
+      'In Campaign fights Jarl now moves: his own strike, his banner skill with a spirit wolf, a heavy finishing blow, a stagger when he is hit, a fall, a win pose and an entrance.',
+      'His banner skill is now called Howl of the Pack. What it does has not changed.',
+      'Jarl\'s Judgment: when it fells its target, his spirit wolf now leaps onto another enemy. Its own blow is slightly weaker to pay for that.',
+      'His passive is now called Wolf Lord. What it does has not changed.',
+      'The other heroes are unchanged for now.'
+    ] },
     { v: '0.15.0', date: '7 Dec 2026', title: 'Sideways, and bigger fighters', items: [
       'On a phone the game is now made to be played sideways. Hold the phone upright and it asks you to turn it. Tap "Play upright instead" if you prefer that, and change it any time in Settings under Screen.',
       'In Campaign fights the fighters are much bigger on a phone: up to 1.7 times their old size sideways and 1.3 times upright. Sideways, the row of faces sits in the top bar, next to the stage\'s name. Horde Defense keeps its old sizes for now.',
