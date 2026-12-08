@@ -45,6 +45,10 @@ canvas.figure { display: block; margin: 0 auto; max-width: 100%; }
 .bench .hero-card .nm { font-size: 11px; }
 .pre-go { position: sticky; bottom: -18px; padding: 12px 0 14px; margin-top: 4px; background: linear-gradient(180deg, rgba(8,11,16,0), rgba(8,11,16,0.92) 40%); z-index: 3; }
 .pre-go .btn { max-width: 520px; display: flex; margin: 0 auto; }
+/* Sideways phone: the screen keeps room for the home bar at the bottom, so the bar reaches past that room too and its button stays clear of the home bar */
+@media (orientation: landscape) and (max-height: 520px) {
+  .pre-go { bottom: calc(-18px - var(--safe-b)); padding-bottom: calc(14px + var(--safe-b)); }
+}
 
 /* ---------- After the fight ---------- */
 .results { position: absolute; inset: 0; z-index: 20; overflow-y: auto; -webkit-overflow-scrolling: touch; background: radial-gradient(ellipse at 50% 20%, rgba(40,30,8,0.78), rgba(4,6,9,0.93) 70%); animation: fadein 0.35s; padding: calc(14px + var(--safe-t)) 12px calc(18px + var(--safe-b)); }

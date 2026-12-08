@@ -1068,7 +1068,10 @@
     if (document.hidden) return;
     f.real = ts / 1000;
     var b = f.b;
-    if (!f.paused && !f.loading) {
+    var covered = false;   /* the "turn your phone" cover is up: the fight waits, the same as a pause */
+    try { covered = !!(W.UI.turnCover && W.UI.turnCover()); } catch (e) {}
+    if (covered) dt = 0;
+    if (!f.paused && !f.loading && !covered) {
       if (!b.over) {
         f.acc += dt * f.speed; var n = 0;
         while (f.acc >= STEP && n < 10 && !b.over) { b.step(STEP); f.acc -= STEP; n++; handle(f); }

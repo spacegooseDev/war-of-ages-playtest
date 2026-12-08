@@ -21,7 +21,7 @@
   /* A soft light behind each fighter in the two dark scenes, so dark figures stand off dark scenery. */
   var GLOW = { sea: '150,205,215', hall: '255,170,95' };
   function drawGlow(ctx, f, v, rgb) {
-    var H = f.unitH * v.scale * v.info.heightScale, cx = v.x, cy = v.y - H * 0.5, a = (v.alpha == null ? 1 : v.alpha);
+    var H = f.unitH * v.scale * v.hs, cx = v.x, cy = v.y - H * 0.5, a = (v.alpha == null ? 1 : v.alpha);
     if (v.enterAt >= 0 || a <= 0.05) return;
     ctx.save();
     ctx.translate(cx, cy); ctx.scale(0.62, 1);
@@ -57,31 +57,83 @@
     return { heightScale: k === 'bigboss' ? 1.35 : k === 'boss' ? 1.2 : k === 'brute' ? 1.15 : 1, attackKind: 'melee', projectile: null, accent: UI.unitColor(id), art: false };
   }
   function addView(f, u) {
+    var info = unitInfo(u.id);
     var v = { uid: u.uid, id: u.id, side: u.side, name: u.name, level: u.level, boss: u.boss, slot: u.slot, hp: u.max, max: u.max, shown: u.max, shield: 0, fx: [], alive: true, tm: u.tm,
-      x: 0, y: 0, hx: 0, hy: 0, scale: 1, pose: 'idle', poseAt: 0, flash: 0, alpha: 1, deadAt: -1, enterAt: -1, z: 0, mv: null, info: unitInfo(u.id), enraged: false };
+      x: 0, y: 0, hx: 0, hy: 0, scale: 1, pose: 'idle', poseAt: 0, flash: 0, alpha: 1, deadAt: -1, enterAt: -1, z: 0, mv: null, info: info, hs: info.heightScale, enraged: false };
     f.units[u.uid] = v; return v;
   }
   function views(f) { var out = []; for (var k in f.units) out.push(f.units[k]); return out; }
+  /* How far down the canvas the top bar and the row of faces reach, so a fighter's head, bar and icons stay below them. */
+  function headRoom(f) {
+    f.band = null;
+    try {
+      var c = f.canvas.getBoundingClientRect(); if (!c.height) return 96;
+      var tr = f.turnsEl.getBoundingClientRect(), y = tr.top - c.top + 42, b = f.topEl.querySelector('.iconbtn');
+      if (b) {
+        var r = b.getBoundingClientRect(); if (r.height) y = Math.max(y, r.bottom - c.top + 4);
+        /* when the row of faces sits in the top bar's line, the strip between it and the buttons on the right is free */
+        /* the row starts after the title and holds up to six faces (200 wide in all), whether or not it is filled yet */
+        if (f.speedEl && tr.top < r.bottom) { var bl = Math.max(tr.right, tr.left + 200) - c.left + 6, br = f.speedEl.getBoundingClientRect().left - c.left - 6; if (br - bl >= 140) f.band = { l: bl, r: br };   /* narrower than this and a boss's name and marks stay under the top bar */ }
+      }
+      return y > 0 ? y : 96;
+    } catch (e) { return 96; }
+  }
+  /* How much room the camera cut-out takes at the side of a phone held sideways, in pixels: the larger of the left and right safe areas. */
+  var insetProbe = null;
+  function sideInset() {
+    try {
+      if (!insetProbe) {
+        insetProbe = document.createElement('div');
+        insetProbe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;' +
+          'padding-left:env(safe-area-inset-left, 0px);padding-right:env(safe-area-inset-right, 0px)';
+        document.body.appendChild(insetProbe);
+      }
+      var cs = getComputedStyle(insetProbe), l = parseFloat(cs.paddingLeft), r = parseFloat(cs.paddingRight);
+      var n = Math.max(isFinite(l) ? l : 0, isFinite(r) ? r : 0);
+      return isFinite(n) && n > 0 ? n : 0;
+    } catch (e) { return 0; }
+  }
+  /* Fighters grow on phones: 1.3 times when held upright, 1.7 times when held sideways. A computer or a tablet stays exactly as it was. */
   function layout(f) {
-    var w = f.w, hh = f.h, g = { front: hh * 0.885, back: hh * 0.745 };
-    try { if (W.Scenes) g = W.Scenes.ground(f.stage.scene, w, hh); } catch (e) {}
-    var unitH = Math.max(64, Math.min(w * 0.36, hh * 0.33)), cs = Math.max(unitH * 0.5, Math.min(unitH * 0.85, w * 0.1)), d0 = Math.max(unitH * 0.34, w * 0.09);
-    f.unitH = unitH; f.ground = g;
-    views(f).forEach(function (v) {
-      var pos = POS[Math.min(v.slot, POS.length - 1)], dist = d0 + pos[0] * cs, dir = v.side === 'hero' ? -1 : 1;
-      v.hx = w / 2 + dir * dist; v.hy = pos[1] ? g.back : g.front; v.scale = pos[1] ? 0.86 : 1;
+    var w = f.w, hh = f.h, g0 = { front: hh * 0.885, back: hh * 0.745 };
+    try { if (W.Scenes) g0 = W.Scenes.ground(f.stage.scene, w, hh); } catch (e) {}
+    var base = Math.max(64, Math.min(w * 0.36, hh * 0.33));
+    var kk = 0;                                            /* how much of the growth this screen gets: 1 on a phone, 0 on a computer or tablet */
+    try { if (W.UI.isPhone && W.UI.isPhone()) kk = 1; } catch (e) {}
+    var a = hh > 0 ? w / hh : 1;
+    var t = ease((a - 0.92) / 0.68);                       /* 0 when upright, 1 when sideways */
+    var m = 1.3 + 0.4 * t;
+    var unitH = base * (1 + (m - 1) * kk);
+    var front = W.lerp(g0.front, hh * W.lerp(0.905, 0.955, t), kk), back = W.lerp(g0.back, hh * W.lerp(0.78, 0.855, t), kk);
+    var top = headRoom(f); f.topClear = top;
+    unitH = Math.max(base, Math.min(unitH, (front - top - 60) / (f.tall || 1.12)));
+    var d0 = W.lerp(Math.max(base * 0.34, w * 0.09), w * 0.14, kk), cs0 = Math.max(base * 0.5, Math.min(base * 0.85, w * 0.1));
+    f.unitH = unitH; f.barU = base; f.kk = kk; f.ground = { front: front, back: back };
+    /* the room kept at the screen's edge, so the outermost fighter is not cut off; more when a camera cut-out sits there */
+    var edge = Math.max(w * 0.07, sideInset() + unitH * 0.22);
+    /* each side spaces its own fighters so its widest line fits on its half of the screen */
+    var all = views(f), maxOff = { hero: 1.5, enemy: 1.5 }, cs = {};
+    all.forEach(function (v) { var s = v.side === 'hero' ? 'hero' : 'enemy'; maxOff[s] = Math.max(maxOff[s], POS[Math.min(v.slot, POS.length - 1)][0]); });
+    ['hero', 'enemy'].forEach(function (s) { cs[s] = W.lerp(cs0, Math.min(unitH * 0.715, (w / 2 - edge - d0) / maxOff[s]), kk); });
+    all.forEach(function (v) {
+      var pos = POS[Math.min(v.slot, POS.length - 1)], dist = d0 + pos[0] * cs[v.side === 'hero' ? 'hero' : 'enemy'], dir = v.side === 'hero' ? -1 : 1;
+      v.hx = w / 2 + dir * dist; v.hy = pos[1] ? back : front; v.scale = pos[1] ? 0.86 : 1;
+      /* a boss may stand shorter than its full height so its head and bar stay under the top bar */
+      /* its name and status plates need more room still: they go into the free strip beside the row of faces when that is wide enough, and if not the boss stands shorter again */
+      v.hs = v.info.heightScale;
+      if (v.boss && kk) v.hs = Math.min(v.hs, Math.max(1, (front - top - (f.band ? 40 : 34 + W.clamp(unitH * 0.1, 10, 15) + W.clamp(unitH * 0.19, 20, 30))) / unitH));
       if (!v.mv) { v.x = v.hx; v.y = v.hy; }
     });
   }
   function setPose(f, v, pose) { v.pose = pose; v.poseAt = f.clock; }
   function moveTo(f, v, x, y, dur) { v.mv = { x0: v.x, y0: v.y, x1: x, y1: y, t0: f.clock, dur: dur }; return wait(f, dur); }
-  function topOf(f, v) { return v.y - f.unitH * v.scale * v.info.heightScale; }
+  function topOf(f, v) { return v.y - f.unitH * v.scale * v.hs; }
   function floatText(f, v, text, color, size, dy) {
     /* words that appear together over one fighter stack upwards by their own height, so none covers another */
     var n = 0, up = 0; f.texts.forEach(function (t) { if (t.uid === v.uid && f.clock - t.t0 < 0.25) { n++; up += t.size * 0.9 + 2; } });
     f.texts.push({ uid: v.uid, x: v.x + (n % 2 ? 14 : -6) * (n ? 1 : 0), y: topOf(f, v) - 20 - up + (dy || 0), text: text, color: color || '#fff', size: size || 17, t0: f.clock });
   }
-  function burst(f, v, color, kind) { f.bursts.push({ x: v.x, y: v.y - f.unitH * v.scale * v.info.heightScale * 0.55, color: color, kind: kind || 'hit', t0: f.clock, r: f.unitH * 0.3 }); }
+  function burst(f, v, color, kind) { f.bursts.push({ x: v.x, y: v.y - f.unitH * v.scale * v.hs * 0.55, color: color, kind: kind || 'hit', t0: f.clock, r: f.unitH * 0.3 }); }
   /* ---------- what a hit looks and feels like ---------- */
   function hexA(hex, a) { var n = parseInt(hex.slice(1), 16); return 'rgba(' + (n >> 16 & 255) + ',' + (n >> 8 & 255) + ',' + (n & 255) + ',' + a + ')'; }
   function shake(f, amp) {
@@ -109,7 +161,7 @@
     spray(f, v.x, v.y - 2, n, { a0: -Math.PI, a1: 0, v0: U * 0.25, v1: U * 0.8, g: U * 0.5, life: 0.6, color: 'rgba(204,209,216,0.4)', size: Math.min(11, U * 0.055), kind: 'dust', spread: U * 0.3 });
   }
   function impact(f, v, sk, crit, power) {
-    var U = f.unitH, H = U * v.scale * v.info.heightScale, away = v.side === 'hero' ? -1 : 1, x = v.x - away * H * 0.05, y = v.y - H * 0.56, kind = hitKind(sk);
+    var U = f.unitH, H = U * v.scale * v.hs, away = v.side === 'hero' ? -1 : 1, x = v.x - away * H * 0.05, y = v.y - H * 0.56, kind = hitKind(sk);
     var col = crit ? '#ffd766' : kind === 'magic' ? '#bfe6ff' : '#ffffff', base = away > 0 ? 0 : Math.PI;
     f.fxs.push({ kind: kind, x: x, y: y, r: U * (crit ? 0.58 : 0.42) * (0.85 + 0.3 * power), away: away, t0: f.clock, color: col, rot: (Math.random() - 0.5) * 0.9 });
     if (kind === 'blunt') {
@@ -196,7 +248,7 @@
     setInfo(f, u.name, e.name, sk);
     await wait(f, 0.16);
     if (e.kind === 'melee') {
-      var tx = tg ? tg.x - dir * f.unitH * (0.40 + 0.16 * tg.info.heightScale) : f.w / 2 - dir * f.unitH * 0.15, ty = tg ? tg.y + 1 : u.y;
+      var tx = tg ? tg.x - dir * f.unitH * (0.40 + 0.16 * tg.hs) : f.w / 2 - dir * f.unitH * 0.15, ty = tg ? tg.y + 1 : u.y;
       dust(f, u, 3);
       await moveTo(f, u, tx, ty, 0.2);
       setPose(f, u, 'attack'); sfx(f, 'swing', { pitch: 0.92 + Math.random() * 0.16 });
@@ -212,7 +264,7 @@
       rest.forEach(function (x) { if (x.t === 'dmg' && !seen[x.uid] && f.units[x.uid]) { seen[x.uid] = 1; list.push(f.units[x.uid]); } });
       if (!list.length && tg) list.push(tg);
       var kind = u.info.projectile || (sk && sk.icon === 'throw_axe' ? 'axe' : 'arrow');
-      list.forEach(function (t, i) { f.shots.push({ kind: kind, x0: u.x + dir * f.unitH * 0.25, y0: u.y - f.unitH * u.scale * 0.62, x1: t.x, y1: t.y - f.unitH * t.scale * t.info.heightScale * 0.55, t0: f.clock + i * 0.03, dur: 0.24 }); });
+      list.forEach(function (t, i) { f.shots.push({ kind: kind, x0: u.x + dir * f.unitH * 0.25, y0: u.y - f.unitH * u.scale * 0.62, x1: t.x, y1: t.y - f.unitH * t.scale * t.hs * 0.55, t0: f.clock + i * 0.03, dur: 0.24 }); });
       await wait(f, 0.24);
       await release(f, sk, rest);
       await wait(f, Math.max(0.12, tm.attack.dur - tm.attack.hit - 0.2));
@@ -222,7 +274,7 @@
       await wait(f, tm.cast.hit);
       if (e.kind === 'magic') {
         var seen2 = {};
-        rest.forEach(function (x) { if (x.t === 'dmg' && !seen2[x.uid] && f.units[x.uid]) { seen2[x.uid] = 1; var t = f.units[x.uid]; f.shots.push({ kind: 'bolt', x0: u.x + dir * f.unitH * 0.2, y0: u.y - f.unitH * u.scale * 0.8, x1: t.x, y1: t.y - f.unitH * t.scale * t.info.heightScale * 0.55, t0: f.clock, dur: 0.22, color: u.info.accent }); } });
+        rest.forEach(function (x) { if (x.t === 'dmg' && !seen2[x.uid] && f.units[x.uid]) { seen2[x.uid] = 1; var t = f.units[x.uid]; f.shots.push({ kind: 'bolt', x0: u.x + dir * f.unitH * 0.2, y0: u.y - f.unitH * u.scale * 0.8, x1: t.x, y1: t.y - f.unitH * t.scale * t.hs * 0.55, t0: f.clock, dur: 0.22, color: u.info.accent }); } });
         await wait(f, 0.22);
       }
       await release(f, sk, rest);
@@ -327,7 +379,7 @@
     var r = f.canvas.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top, best = null, bd = 1e9;
     views(f).forEach(function (v) {
       if (!v.alive) return;
-      var H = f.unitH * v.scale * v.info.heightScale, dx = Math.abs(x - v.x) / (H * 0.36 + 14), dy = Math.abs(y - (v.y - H * 0.5)) / (H * 0.6 + 12), d = Math.max(dx, dy);
+      var H = f.unitH * v.scale * v.hs, dx = Math.abs(x - v.x) / (H * 0.36 + 14), dy = Math.abs(y - (v.y - H * 0.5)) / (H * 0.6 + 12), d = Math.max(dx, dy);
       if (d < 1 && d < bd) { bd = d; best = v; }
     });
     return best;
@@ -445,13 +497,22 @@
   function mount(page, stage, team) {
     stop(); UI.closeModals(); UI.bgPause(true);
     var f = cur = { stage: stage, team: team, dead: false, ended: false, clock: 0, real: 0, timers: [], seq: 0, speed: W.clamp(S.d.settings.speed || 1, 1, 3), auto: !!S.d.settings.auto && S.autoOpen(), paused: false,
-      units: {}, texts: [], shots: [], bursts: [], fxs: [], parts: [], lastSfx: {}, shakeAt: -9, shakeAmp: 6, stopUntil: 0, dimAt: -9, dimDur: 0, active: 0, pick: null, sel: 0, last: 0, w: 0, h: 0, unitH: 100, info: null };
+      units: {}, texts: [], shots: [], bursts: [], fxs: [], parts: [], lastSfx: {}, shakeAt: -9, shakeAmp: 6, stopUntil: 0, dimAt: -9, dimDur: 0, active: 0, pick: null, sel: 0, last: 0, w: 0, h: 0, unitH: 100, barU: 100, tall: 1.12, info: null };
     f.canvas = h('canvas.bt-canvas'); f.topEl = h('div.bt-top'); f.turnsEl = h('div.bt-turns'); f.bannerEl = h('div.bt-banner'); f.barEl = h('div.bt-bar');
     f.root = h('div.bt', null, h('div.bt-stage', null, f.canvas, f.topEl, f.turnsEl, f.bannerEl), f.barEl);
     page.appendChild(f.root);
     var specs = team.map(function (id) { var g = S.itemsOf(id); return C.heroSpec(id, S.level(id), D.slotOrder.map(function (s) { return g[s]; }), S.rank(id)); });
     f.b = E.create({ heroes: specs, waves: C.stageWaves(stage), seed: ((Date.now() & 0xfffffff) ^ Math.floor(Math.random() * 1e9)) >>> 0 });
     f.b.heroes.forEach(function (u) { addView(f, u); });
+    /* the tallest fighter in this fight who is not a boss, which sets how much room is kept above the fighters */
+    try {
+      var tall = 0;
+      team.concat(stage.waves.reduce(function (a, w) { return a.concat(w.map(function (u) { return u.id; })); }, [])).forEach(function (id) {
+        if (D.enemies[id] && D.enemies[id].boss) return;
+        tall = Math.max(tall, unitInfo(id).heightScale);
+      });
+      f.tall = tall || 1.12;
+    } catch (e) { f.tall = 1.12; }
     try { if (W.Units && W.Units.warm) W.Units.warm(team.concat(stage.waves.reduce(function (a, w) { return a.concat(w.map(function (u) { return u.id; })); }, [])), 120); } catch (e) {}
     renderTop(f); setInfo(f, stage.name, 'The enemy is coming.', null);
     f.canvas.addEventListener('pointerdown', onTap);
@@ -475,7 +536,10 @@
     var dt = Math.min(0.05, (ts - (f.last || ts)) / 1000); f.last = ts;
     if (document.hidden) return;
     f.real = ts / 1000;
-    if (!f.paused && f.real >= f.stopUntil) { f.clock += dt * f.speed; runTimers(f); }
+    var covered = false;   /* the "turn your phone" cover is up: the fight waits, the same as a pause */
+    try { covered = !!(W.UI.turnCover && W.UI.turnCover()); } catch (e) {}
+    if (covered) dt = 0;
+    if (!f.paused && !covered && f.real >= f.stopUntil) { f.clock += dt * f.speed; runTimers(f); }
     draw(f, dt);
   }
   function ease(t) { t = W.clamp(t, 0, 1); return t * t * (3 - 2 * t); }
@@ -503,15 +567,15 @@
     if (v.kbAt != null && v.alive && !v.mv) { var kt = (f.clock - v.kbAt) / 0.32; if (kt >= 0 && kt < 1) x += (v.side === 'hero' ? -1 : 1) * v.kbAmp * (1 - kt) * (1 - kt); }
     if (f.active === v.uid && v.alive) {
       ctx.save(); ctx.globalAlpha = 0.5 + 0.2 * Math.sin(time * 5); ctx.strokeStyle = v.side === 'hero' ? '#f4d684' : '#ff7a66'; ctx.lineWidth = 2.5;
-      ellipse(ctx, x, v.y, H * v.info.heightScale * 0.26, H * v.info.heightScale * 0.07); ctx.stroke(); ctx.restore();
+      ellipse(ctx, x, v.y, H * v.hs * 0.26, H * v.hs * 0.07); ctx.stroke(); ctx.restore();
     }
     var ok = false;
-    if (v.info.art) { try { W.Units.draw(ctx, v.id, { x: x, y: v.y, h: H, facing: facing, pose: pose, t: t, time: time + v.uid * 0.37, alpha: alpha, flash: v.flash, tint: v.enraged ? '#ff5a3c' : null }); ok = true; } catch (e) { v.info.art = false; } }
-    if (!ok) { var keep = v.x; v.x = x; plainUnit(ctx, v, H * v.info.heightScale, facing, pose, t, alpha); v.x = keep; }
+    if (v.info.art) { try { W.Units.draw(ctx, v.id, { x: x, y: v.y, h: H * v.hs / v.info.heightScale, facing: facing, pose: pose, t: t, time: time + v.uid * 0.37, alpha: alpha, flash: v.flash, tint: v.enraged ? '#ff5a3c' : null }); ok = true; } catch (e) { v.info.art = false; } }
+    if (!ok) { var keep = v.x; v.x = x; plainUnit(ctx, v, H * v.hs, facing, pose, t, alpha); v.x = keep; }
   }
   function drawBars(ctx, f, v, time) {
     if (!v.alive || v.enterAt >= 0) return;
-    var H = f.unitH * v.scale * v.info.heightScale, bw = Math.max(40, f.unitH * (v.boss ? 0.66 : 0.44)), bh = v.boss ? 7 : 5, x = Math.round(v.x - bw / 2), y = Math.round(v.y - H - 13);
+    var H = f.unitH * v.scale * v.hs, bw = Math.max(40, f.barU * (v.boss ? 0.66 : 0.44)), bh = v.boss ? 7 : 5, x = Math.round(W.clamp(v.x - bw / 2, 2, Math.max(2, f.w - bw - 2))), y = Math.round(v.y - H - 13);
     ctx.fillStyle = 'rgba(0,0,0,0.78)'; rrect(ctx, x - 1.5, y - 1.5, bw + 3, bh + 6.5, 3); ctx.fill();
     var fr = W.clamp(v.hp / v.max, 0, 1), sh = W.clamp(v.shown / v.max, 0, 1);
     if (sh > fr) { ctx.fillStyle = '#f2e6c8'; ctx.fillRect(x, y, bw * sh, bh); }
@@ -531,8 +595,11 @@
     }
     /* buffs and debuffs: a plate for each, green with an arrow up for a buff and red with an arrow down for a debuff, with the turns left in the corner */
     if (v.fx.length && W.Icons) {
-      var s = Math.round(W.clamp(f.unitH * 0.19, 20, 30)), n = Math.min(5, v.fx.length), more = v.fx.length - n, gap = 3,
-        ox = W.clamp(v.x - (n * (s + gap) - gap) / 2, 2, Math.max(2, f.w - n * (s + gap) - 2)), oy = top - s, tf = '700 ' + Math.round(s * 0.52) + 'px ' + NUMFONT;
+      var s = Math.round(W.clamp(f.unitH * 0.19, 20, 30)), n = Math.min(5, v.fx.length), more = v.fx.length - n, gap = 3;
+      /* a boss's marks that go up beside the row of faces are made smaller when that is what it takes to end before the buttons */
+      if (v.boss && f.band && top - s < f.topClear) { var room = f.band.r - f.band.l - (more > 0 ? 20 : 0); if (n * (s + gap) - gap > room) s = Math.max(16, Math.floor((room + gap) / n) - gap); }
+      var ox = W.clamp(v.x - (n * (s + gap) - gap) / 2, 2, Math.max(2, f.w - n * (s + gap) - 2)), oy = top - s, tf = '700 ' + Math.round(s * 0.52) + 'px ' + NUMFONT;
+      if (v.boss && f.band && oy < f.topClear) ox = W.clamp(ox, f.band.l, Math.max(f.band.l, f.band.r - (n * (s + gap) - gap)));   /* beside the row of faces, never under the buttons */
       for (var i = 0; i < n; i++) {
         var e = v.fx[i], d = D.fx[e.id]; if (!d) continue;
         var age = e.at ? time - e.at : 9, k = age >= 0 && age < 0.35 ? 1 + (1 - age / 0.35) * 0.6 : 1, px = ox + i * (s + gap), q = s * k, qx = px + s / 2 - q / 2, qy = oy + s / 2 - q / 2, col = d.good ? FXC.good : FXC.bad;
@@ -552,16 +619,22 @@
       if (more > 0) { ctx.font = tf; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.9)'; ctx.strokeText('+' + more, ox + n * (s + gap), oy + s / 2); ctx.fillStyle = '#ffffff'; ctx.fillText('+' + more, ox + n * (s + gap), oy + s / 2); }
       top = oy - 3;
     }
-    if (v.boss) { ctx.font = '700 11px Cinzel, Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.fillStyle = '#f4d684'; var ny = top - 1, nw = ctx.measureText(v.name).width / 2 + 6, nx = f.w > nw * 2 ? W.clamp(v.x, nw, f.w - nw) : f.w / 2; ctx.strokeText(v.name, nx, ny); ctx.fillText(v.name, nx, ny); top = ny - 12; }
+    if (v.boss) { ctx.font = '700 11px Cinzel, Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.fillStyle = '#f4d684'; var ny = top - 1, nw = ctx.measureText(v.name).width / 2 + 6, nx = f.w > nw * 2 ? W.clamp(v.x, nw, f.w - nw) : f.w / 2; if (f.band && ny - 11 < f.topClear) { var bw2 = f.band.r - f.band.l, tw = (nw - 6) * 2; /* a long name is written smaller, down to 8px, so it stays between the row of faces and the buttons */ if (tw > bw2) { ctx.font = '700 ' + Math.max(8, Math.floor(110 * bw2 / tw) / 10) + 'px Cinzel, Georgia, serif'; nw = ctx.measureText(v.name).width / 2 + 6; } nx = bw2 > nw * 2 ? W.clamp(nx, f.band.l + nw, f.band.r - nw) : (f.band.l + f.band.r) / 2; } ctx.strokeText(v.name, nx, ny); ctx.fillText(v.name, nx, ny); top = ny - 12; }
     if (f.active === v.uid && v.side === 'hero' && f.pick) {
       var ay = top - 5 + Math.sin(time * 5) * 2.5;
       ctx.fillStyle = '#f4d684'; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(v.x - 8, ay - 11); ctx.lineTo(v.x + 8, ay - 11); ctx.lineTo(v.x, ay); ctx.closePath(); ctx.stroke(); ctx.fill();
     }
     if (aimed) {
-      var by = top - 5 + Math.sin(time * 6) * 3;
+      var by = Math.max(top - 5, 13) + Math.sin(time * 6) * 3;   /* never off the top of the screen */
       ctx.fillStyle = '#ff5a48'; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(v.x - 9, by - 12); ctx.lineTo(v.x + 9, by - 12); ctx.lineTo(v.x, by); ctx.closePath(); ctx.stroke(); ctx.fill();
+      ctx.beginPath();
+      if (f.kk && v.boss && top - 17 < f.topClear && hw) {
+        /* a boss's name and status marks reach up to the top bar, where this arrow would sit hidden under the buttons: it points at the health number from the right instead */
+        var bx = Math.min(tx + hw + sw + 7, f.w - 17) + Math.abs(Math.sin(time * 6)) * 3, bcy = y - 3 - fs / 2;
+        ctx.moveTo(bx + 12, bcy - 9); ctx.lineTo(bx + 12, bcy + 9); ctx.lineTo(bx, bcy);
+      } else { ctx.moveTo(v.x - 9, by - 12); ctx.lineTo(v.x + 9, by - 12); ctx.lineTo(v.x, by); }
+      ctx.closePath(); ctx.stroke(); ctx.fill();
     }
   }
   function drawShot(ctx, f, s) {

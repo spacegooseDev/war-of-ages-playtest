@@ -2,7 +2,7 @@
 (function () {
   var root = typeof window !== 'undefined' ? window : globalThis;
   var W = root.WOA = root.WOA || {};
-  W.VERSION = '0.14.3';
+  W.VERSION = '0.15.0';
   W.DPR = (typeof window !== 'undefined') ? Math.min(window.devicePixelRatio || 1, 2) : 1;
   W.clamp = function (v, a, b) { return v < a ? a : v > b ? b : v; };
   W.lerp = function (a, b, t) { return a + (b - a) * t; };

@@ -805,6 +805,12 @@
 
   /* ---------- Patch notes: what changed in each build, newest first. Shown from the camp and from Settings. ---------- */
   D.patchNotes = [
+    { v: '0.15.0', date: '7 Dec 2026', title: 'Sideways, and bigger fighters', items: [
+      'On a phone the game is now made to be played sideways. Hold the phone upright and it asks you to turn it. Tap "Play upright instead" if you prefer that, and change it any time in Settings under Screen.',
+      'In Campaign fights the fighters are much bigger on a phone: up to 1.7 times their old size sideways and 1.3 times upright. Sideways, the row of faces sits in the top bar, next to the stage\'s name. Horde Defense keeps its old sizes for now.',
+      'You can put the game on your Home Screen like an app. It opens with no browser bars, which gives the fighters their full size sideways. The steps are on your profile under "Play it like an app". On an iPhone, copy your save code first, because the Home Screen copy starts as a new game there.',
+      'On a computer or a tablet nothing has changed.'
+    ] },
     { v: '0.14.3', date: '7 Dec 2026', title: 'Jarl faces the fight', items: [
       'Jarl Hrafn\'s painted figure now stands turned toward the enemy, weapon in both hands. Before, he faced you.',
       'His card and his round face are new and sharper.'

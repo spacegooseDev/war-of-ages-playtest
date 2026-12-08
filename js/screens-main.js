@@ -408,8 +408,21 @@
     p.appendChild(UI.titleBar('Move to another device'));
     p.appendChild(h('div.panel', null,
       h('p.small.dim', { text: 'Your name, picture, border and progress are saved on this device. A save code carries all of it to another phone or computer.' }),
-      h('div.row.wrap', null, UI.btn('Get my save code', 'gold', codeBox, { icon: 'copy' }), UI.btn('Load a save code', 'dark', loadBox, { icon: 'paste' }))));
+      h('div.row.wrap', null, UI.btn('Get my save code', 'gold', codeBox, { icon: 'copy' }), UI.btn('Load a save code', 'dark', loadBox, { icon: 'paste' })),
+      appHelp()));
   } });
+  /* How to put the game on the Home Screen. Only on a phone, and not when it is already running from there. */
+  function appHelp() {
+    if (!UI.isPhone()) return null;
+    var home = navigator.standalone === true;
+    try { if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) home = true; } catch (e) {}
+    if (home) return null;
+    return h('div', null, h('div.rule'),
+      h('b.small', { text: 'Play it like an app' }),
+      h('p.small.dim', { style: 'margin:4px 0 2px' }, h('b', { text: 'iPhone: ' }), '1. Get your save code and copy it. 2. In Safari tap Share, then Add to Home Screen. 3. Open War of Ages from the Home Screen and load your save code there.'),
+      h('p.tiny.dim', { text: 'On an iPhone the Home Screen copy starts as a new game, which is why the save code comes first.' }),
+      h('p.small.dim', { style: 'margin:0' }, h('b', { text: 'Android: ' }), 'In Chrome open the menu and tap Add to Home screen.'));
+  }
 
   /* ================= Patch notes ================= */
   UI.patchNotes = function () {
@@ -430,6 +443,16 @@
     p.appendChild(h('div.tiny.dim', { style: 'margin:-6px 0 8px', text: 'Tap the cog again to close Settings.' }));
     p.appendChild(h('div.panel', null, UI.soundPanel(),
       h('p.tiny.dim', { style: 'margin:8px 0 0', text: 'Recorded sounds: sword, hit, coin and gear sounds by Kenney, StarNinjas and rubberduck, from OpenGameArt.org, all free to use (CC0). Switch them off to hear the older made sounds.' })));
+    /* on a phone: sideways (the default, with the cover that asks to turn the phone) or upright */
+    var scr = h('div.set-row', null, h('span', { text: 'Screen' }));
+    var drawScr = function () {
+      if (scr.childNodes.length > 1) scr.removeChild(scr.lastChild);
+      var up = s.upright === true, pick = function (v) { return function () { s.upright = v; S.save(); drawScr(); UI.refreshTurn(); }; };
+      scr.appendChild(h('div.row', null, UI.btn('Sideways', up ? 'dark sm' : 'gold sm', pick(false)), UI.btn('Upright', up ? 'gold sm' : 'dark sm', pick(true))));
+    };
+    drawScr();
+    if (UI.isPhone()) p.appendChild(h('div.panel', { style: 'margin-top:10px' }, scr,
+      h('p.tiny.dim', { style: 'margin:4px 0 0', text: 'On a phone the game is made to be played sideways. Upright is here if you prefer it.' })));
     p.appendChild(UI.titleBar('Testing tools'));
     p.appendChild(h('div.panel', null,
       h('p.small.dim', { text: 'For play-testers: give yourself materials and heroes, open every stage, and change the summoning numbers.' }),

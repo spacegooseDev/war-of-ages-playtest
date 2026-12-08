@@ -280,6 +280,7 @@
     if (isSet(name)) { if (UI.cur && !isSet(UI.cur.name)) UI.setFrom = UI.cur; } else UI.setFrom = null;
     UI.prev = UI.cur; UI.cur = { name: name, params: params || {} };
     render(true);
+    UI.refreshTurn();   /* the save may have just been loaded, or replaced by a save code */
   };
   UI.refresh = function () { if (UI.cur) render(false); };
 
@@ -316,4 +317,57 @@
     requestAnimationFrame(frame);
     return c;
   };
+
+  /* ---------- Turn the phone sideways ---------- */
+  /* A web page cannot turn a phone's screen, so on an upright phone a cover asks the player to turn it,
+     unless they chose to play upright (settings.upright). Never on a computer or a tablet.
+     The fight screens ask UI.turnCover() and hold still while it is true. */
+  function mq(q) { try { return window.matchMedia ? window.matchMedia(q) : null; } catch (e) { return null; } }
+  var mqCoarse = mq('(pointer: coarse)'), mqTall = mq('(orientation: portrait)');
+  var turn = { el: null, on: false, wantUp: false };
+  UI.isPhone = function () {
+    var sw = (window.screen && Math.min(window.screen.width, window.screen.height)) || 0;
+    return !!(mqCoarse && mqCoarse.matches) && sw > 0 && sw <= 500;
+  };
+  function uprightChosen() { return !!(S.d && S.d.settings && S.d.settings.upright === true); }   /* before the save is loaded: not chosen */
+  /* not before the save is loaded: only then is it known whether upright was chosen */
+  function turnWanted() { return !!(S.d && S.d.settings) && UI.isPhone() && !!(mqTall && mqTall.matches) && !uprightChosen() && !turn.wantUp; }
+  function playUpright() {
+    turn.wantUp = true; showTurn(false);
+    if (S.d && S.d.settings) { S.d.settings.upright = true; turn.wantUp = false; S.save(); UI.toast('You can change this in Settings.'); if (UI.cur && UI.cur.name === 'settings') UI.refresh(); }
+  }
+  function buildTurn() {
+    /* it lies over everything, so taps land on it and never on the game underneath */
+    var el = h('div', { id: 'turn', role: 'dialog', 'aria-label': 'Turn your phone sideways' },
+      h('div.turn-in', null,
+        h('div.turn-title', { text: 'War of Ages' }),
+        h('div.turn-phone', null, h('i')),
+        h('div.turn-say', { text: 'Turn your phone sideways' }),
+        h('p.turn-lock', { text: 'If the picture does not turn, switch off the rotation lock on your phone.' }),
+        UI.btn('Play upright instead', 'dark', playUpright)));
+    el.addEventListener('touchmove', function (e) { e.preventDefault(); }, { passive: false });   /* no dragging or zooming behind it */
+    document.body.appendChild(el);
+    return el;
+  }
+  function showTurn(on) {
+    if (on && !turn.el) { if (!document.body) return; turn.el = buildTurn(); }
+    turn.on = !!on;
+    if (turn.el) { turn.el.classList.toggle('on', turn.on); turn.el.setAttribute('aria-hidden', turn.on ? 'false' : 'true'); }
+  }
+  UI.refreshTurn = function () {
+    try { document.documentElement.classList.toggle('phone', UI.isPhone()); } catch (e) {}   /* the styles made only for a phone hang on this */
+    /* "Play upright instead" tapped before the save was loaded: keep that choice now that it is */
+    if (turn.wantUp && S.d && S.d.settings) { turn.wantUp = false; S.d.settings.upright = true; S.save(); UI.toast('You can change this in Settings.'); }
+    var want = turnWanted();
+    if (want !== turn.on) showTurn(want);
+  };
+  UI.turnCover = function () {
+    if (turnWanted() !== turn.on) UI.refreshTurn();
+    return turn.on;
+  };
+  function listen(m) { if (!m) return; if (m.addEventListener) m.addEventListener('change', UI.refreshTurn); else if (m.addListener) m.addListener(UI.refreshTurn); }
+  listen(mqTall); listen(mqCoarse);
+  window.addEventListener('resize', UI.refreshTurn);
+  window.addEventListener('orientationchange', function () { UI.refreshTurn(); setTimeout(UI.refreshTurn, 300); });
+  if (document.body) UI.refreshTurn(); else document.addEventListener('DOMContentLoaded', UI.refreshTurn);
 })();

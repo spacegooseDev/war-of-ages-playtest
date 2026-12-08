@@ -25,7 +25,7 @@
       account: { lvl: 1, xp: 0 }, silver: 300, mats: newMats(D.rewards.start),
       heroes: {}, items: [], held: [], bagBought: 0, nextItem: 1, stages: {}, team: D.starters.slice(),
       summon: { miss: 0, newFirst: true, count: 0 }, tune: {},
-      settings: { sfx: 0.8, music: 0.5, muted: false, rec: true, speed: 1, auto: false, autoFree: false, junk: { common: 6, rare: 0, epic: 0, legendary: 0, upgraded: false } },
+      settings: { sfx: 0.8, music: 0.5, muted: false, rec: true, speed: 1, auto: false, autoFree: false, upright: false, junk: { common: 6, rare: 0, epic: 0, legendary: 0, upgraded: false } },
       stats: { fights: 0, wins: 0, silver: 0, gear: 0 }, seen: {}, horde: freshHorde() };
     D.starters.forEach(function (id) { d.heroes[id] = { lvl: 1, xp: 0, rank: 0, copies: 0 }; });
     return d;
